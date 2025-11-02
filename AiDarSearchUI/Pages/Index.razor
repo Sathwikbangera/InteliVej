@@ -9,13 +9,13 @@
     <MudPaper Class="pa-4" Elevation="2">
         <MudText Typo="Typo.h5" GutterBottom="true">AI Location Search</MudText>
 
-       @*  <!-- User Location JSON -->
+         <!-- User Location JSON -->
         <MudTextField @bind-Value="_locationJson"
                       Label="User Location JSON"
                       Variant="Variant.Outlined"
                       Lines="3"
                       Placeholder='{"postnr": "7000", "by": "Fredericia", "lat": 56.1629, "lon": 10.2039}' />
- *@
+ 
         <!-- ✅ Show corrected query if available -->
         @if (!string.IsNullOrEmpty(_correctedQuery))
         {
@@ -93,7 +93,6 @@
         public double lon { get; set; }
     }
 
-    // ✅ FIXED: parse is an object now
     public class DebugInfo
     {
         public string? parse { get; set; }
@@ -129,7 +128,6 @@
                 .Distinct()
                 .ToList() ?? new List<string>();
 
-            // ✅ FIXED: now pulls from debug.parse.correctedQuery
             _correctedQuery = data?.debug?.parse;
             _fill = data?.debug?.fill;
 

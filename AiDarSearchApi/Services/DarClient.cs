@@ -14,17 +14,25 @@ public class DarClient : IDarClient
    
     public async Task<List<DarCandidate>> AutocompleteAsync(string query, string postnr = null, CancellationToken ct = default)
     {
-        var url = $"https://api.dataforsyningen.dk/autocomplete?q={Uri.EscapeDataString(query)}%{postnr}&fuzzy=true&per_side=20";
-        Console.WriteLine($"[DAR] Fetching URL: {url}");
-
-        var response = await _http.GetStringAsync(url, ct);
-
-        var results = JsonSerializer.Deserialize<List<DarCandidate>>(response, new JsonSerializerOptions
+        try
         {
-            PropertyNameCaseInsensitive = true
-        });
+            var url = $"https://api.dataforsyningen.dk/autocomplete?q={Uri.EscapeDataString(query)}%{postnr}&fuzzy=true&per_side=20";
+            Console.WriteLine($"[DAR] Fetching URL: {url}");
 
-        return results ?? new List<DarCandidate>();
+            var response = await _http.GetStringAsync(url, ct);
+
+            var results = JsonSerializer.Deserialize<List<DarCandidate>>(response, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+
+            return results ?? new List<DarCandidate>();
+        }
+        catch (TaskCanceledException)
+        {
+              Console.WriteLine($"DAR failled");
+            return null;
+        }
     }
 
     public async Task<List<DarCandidate>> AutoFindStreetName(string query, string postnr = null, CancellationToken ct = default)

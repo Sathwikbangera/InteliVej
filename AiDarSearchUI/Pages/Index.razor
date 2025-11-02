@@ -3,38 +3,40 @@
 @inject HttpClient Http
 @using MudBlazor
 
+
 <PageTitle>AI Location Search</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-6">
     <MudPaper Class="pa-4" Elevation="2">
         <MudText Typo="Typo.h5" GutterBottom="true">AI Location Search</MudText>
 
-         <!-- User Location JSON -->
-        <MudTextField @bind-Value="_locationJson"
-                      Label="User Location JSON"
-                      Variant="Variant.Outlined"
-                      Lines="3"
-                      Placeholder='{"postnr": "7000", "by": "Fredericia", "lat": 56.1629, "lon": 10.2039}' />
- 
-        <!-- ✅ Show corrected query if available -->
-        @if (!string.IsNullOrEmpty(_correctedQuery))
+        <!-- ✅ Suggestion correction section -->
+        @if (!string.IsNullOrEmpty(_correctedQuery) || !string.IsNullOrEmpty(_fill) )
         {
-            <MudText Typo="Typo.subtitle2" Class="mt-2 text-secondary">
-                Did you mean: <b>@_correctedQuery</b> ?
-            </MudText>
-        }
-        <!-- ✅ Show corrected query if available -->
-        @if (!string.IsNullOrEmpty(_correctedQuery))
-        {
-            <MudText Typo="Typo.subtitle2" Class="mt-2 text-secondary">
-                Maybe you were trying to find… <b>@_fill</b> ?
-            </MudText>
+            <MudGrid Class="mt-2 mb-2">
+                @if (!string.IsNullOrEmpty(_correctedQuery))
+                {
+                    <MudItem xs="12" md="6">
+                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">
+                            Did you mean: <b>@_correctedQuery</b> ?
+                        </MudText>
+                    </MudItem>
+                }
+                @if (!string.IsNullOrEmpty(_fill))
+                {
+                    <MudItem xs="12" md="6">
+                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">
+                            Maybe you were trying to find: <b>@_fill</b> ?
+                        </MudText>
+                    </MudItem>
+                }
+            </MudGrid>
         }
 
         <!-- Search Query -->
         <MudAutocomplete T="string"
-                         @bind-Value="_selectedSuggestion"
-                         @bind-Value:event="onchange"
+                         Value="@_selectedSuggestion"
+                         ValueChanged="OnSelectionChanged"
                          Label="Search for Address"
                          Variant="Variant.Outlined"
                          Adornment="Adornment.Start"
@@ -48,33 +50,103 @@
                          CoerceText="true"
                          Clearable="true"
                          Immediate="true"
-                         DebounceInterval="300" />
-
-        <!-- ✅ Show results only when selected -->
-        @if (!string.IsNullOrEmpty(_selectedSuggestion) && _results != null && _results.Any())
+                         DebounceInterval="400" />
+        @if (_isLoading)
         {
             <MudPaper Class="mt-4 pa-4">
-                <MudText Typo="Typo.subtitle2">Results for "@_selectedSuggestion"</MudText>
-                <MudList T="string">
-                    @foreach (var item in _results)
-                    {
-                        <MudListItem>@item</MudListItem>
-                    }
-                </MudList>
+                <MudSkeleton Width="100%" Height="20px" Animation="Animation.Wave" Class="mb-2" />
+                <MudSkeleton Width="90%" Height="20px" Animation="Animation.Wave" Class="mb-2" />
+                <MudSkeleton Width="80%" Height="20px" Animation="Animation.Wave" Class="mb-2" />
             </MudPaper>
+        }
+
+        <!-- ✅ Show results only when something is selected -->
+        @if (!string.IsNullOrEmpty(_selectedSuggestion) && _selectedResultDetails != null)
+        {
+            <MudItem xs="12" md="6">
+                <MudGrid>
+
+                        <MudItem xs="12" md="12">
+                            <MudTextField @bind-Value=@_selectedResultDetails.vejnavn
+                                          id="textField-installationAddress1"
+                                          T="string"
+                                          ShrinkLabel
+                                          Variant="Variant.Outlined"
+                                          Label="Street Name" />
+                        </MudItem>
+                        <MudItem xs="12" md="3">
+                            <MudTextField @bind-Value=@_selectedResultDetails.housenr
+                                          id="textField-houseNumber"
+                                          T="string"
+                                          ShrinkLabel
+                                          Variant="Variant.Outlined"
+                                          Label="House number" />
+                        </MudItem>
+                        <MudItem xs="12" md="3">
+                            <MudTextField @bind-Value=@_selectedResultDetails.housenr
+                                          id="textField-floor"
+                                          T="string"
+                                          ShrinkLabel
+                                          Variant="Variant.Outlined"
+                                          Label="Floor" />
+                        </MudItem>
+                        <MudItem xs="12" md="3">
+                            <MudTextField @bind-Value="@_selectedResultDetails.housenr"
+                                          id="textField-door"
+                                          T="string"
+                                          ShrinkLabel
+                                          Variant="Variant.Outlined"
+                                          Label="SideDoor" />
+                        </MudItem>
+                        <MudItem xs="12" md="12">
+                            <MudTextField @bind-Value=@_selectedResultDetails.postnr
+                                          id="textField-postalDistrict"
+                                          T="string"
+                                          ShrinkLabel
+                                          Variant="Variant.Outlined"
+                                          Label="PostalDistrict" />
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudTextField @bind-Value=@_selectedResultDetails.city
+                                          id="textField-zipCode"
+                                          T="string"
+                                          ShrinkLabel
+                                          Variant="Variant.Outlined"
+                                          Label="PostalCode" />
+                        </MudItem>
+                        <MudItem xs="12" md="8">
+                            <MudTextField @bind-Value=@_selectedResultDetails.city
+                                          id="textField-city"
+                                          T="string"
+                                          ShrinkLabel
+                                          Variant="Variant.Outlined"
+                                          Label="City" />
+                        </MudItem>
+                </MudGrid>
+
+            </MudItem>
+                        <!-- Map Section - right -->
+            <MudItem xs="12" md="6">
+                <LocationMap 
+                             Latitude="00"
+                             Longitude="00"
+                             Height="800px" />                    <!-- NOT working :(  -->
+            </MudItem>
+
         }
     </MudPaper>
 </MudContainer>
 
 @code {
-    private string _locationJson = @"{ ""postnr"": ""7000"", ""by"": ""Fredericia"", ""lat"": 56.1629, ""lon"": 10.2039 }";
     private string? _selectedSuggestion;
-    private List<string>? _results;
     private string? _correctedQuery;
     private string? _fill;
+    private List<Suggestion>? _allSuggestions;
+    private Suggestion? _selectedResultDetails;
+    private CancellationTokenSource? _cts;
+    private bool _isLoading = false;
 
-
-    // ✅ Model for correct JSON mapping
+    // ✅ Response models
     public class AiDarResponse
     {
         public List<Suggestion>? suggestions { get; set; }
@@ -97,57 +169,71 @@
     {
         public string? parse { get; set; }
         public string? fill { get; set; }
-
         public int totalCandidates { get; set; }
     }
+
+    // ✅ Main search logic
     private async Task<IEnumerable<string>> SearchLocations(string value, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(value))
             return Enumerable.Empty<string>();
 
+        _isLoading = true;
+        StateHasChanged();
+
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        var linkedToken = CancellationTokenSource.CreateLinkedTokenSource(token, _cts.Token).Token;
+
         try
         {
-            var userLocation = System.Text.Json.JsonSerializer.Deserialize<object>(_locationJson);
-
             var payload = new
             {
                 query = value,
                 caretPos = value?.Length ?? 0,
-                userLocation = userLocation,
+                userLocation = new { postnr = "7000", by = "Fredericia", lat = 56.1629, lon = 10.2039 },
                 userId = "test-user",
                 businessContext = true
             };
 
-            var response = await Http.PostAsJsonAsync("http://localhost:5259/api/ai-dar/search", payload, token);
-            var data = await response.Content.ReadFromJsonAsync<AiDarResponse>(cancellationToken: token);
+            var response = await Http.PostAsJsonAsync("http://localhost:5259/api/ai-dar/search", payload, linkedToken);
+            response.EnsureSuccessStatusCode();
 
-            // ✅ Extract display labels
-            var suggestions = data?.suggestions?
-                .Select(s => s.displayLabel)
-                .Where(x => !string.IsNullOrEmpty(x))
-                .Distinct()
-                .ToList() ?? new List<string>();
+            var data = await response.Content.ReadFromJsonAsync<AiDarResponse>(cancellationToken: linkedToken);
 
+            _allSuggestions = data?.suggestions ?? new List<Suggestion>();
             _correctedQuery = data?.debug?.parse;
             _fill = data?.debug?.fill;
 
-            InvokeAsync(StateHasChanged);         // ✅ force UI to re-render
+            InvokeAsync(StateHasChanged);
 
-            return suggestions;
+            return _allSuggestions
+                .Where(x => !string.IsNullOrEmpty(x.displayLabel))
+                .Select(x => x.displayLabel!)
+                .Distinct()
+                .ToList();
+        }
+        catch (TaskCanceledException)
+        {
+            return Enumerable.Empty<string>();
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Error: {ex.Message}");
-            return new List<string> { $"Error: {ex.Message}" };
+            return new[] { $"Error: {ex.Message}" };
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
         }
     }
 
-    private async Task OnSelectionChanged(string value)
+    // ✅ Called when user selects a suggestion
+    private void OnSelectionChanged(string value)
     {
         _selectedSuggestion = value;
-        if (!string.IsNullOrEmpty(value))
-        {
-            _results = new List<string> { value };
-        }
+        _selectedResultDetails = _allSuggestions?.FirstOrDefault(x => x.displayLabel == value);
+        Console.WriteLine($"Selected: {value}");
     }
 }

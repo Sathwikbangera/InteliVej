@@ -97,8 +97,9 @@ namespace AiDarSearchApi.Services
         {
             if (string.IsNullOrWhiteSpace(query))
                 return string.Empty;
-
-            string prompt = $@"
+            try
+            {
+                string prompt = $@"
                     You are a Danish language assistant that corrects address spelling errors.
                     Return only the corrected address if needed, otherwise return the same text.
 
@@ -110,7 +111,7 @@ namespace AiDarSearchApi.Services
                     User input: {query}
                     ";
 
-            var messages = new List<ChatMessage>
+                var messages = new List<ChatMessage>
             {
                 new SystemChatMessage("You are a helpful assistant that corrects Denmark address spellings."),
                 new UserChatMessage(prompt)
@@ -118,29 +119,36 @@ namespace AiDarSearchApi.Services
 
 
 
-            // Call Azure OpenAI Chat model
-            var completion = await _chatClient.CompleteChatAsync(messages, cancellationToken: ct);
+                // Call Azure OpenAI Chat model
+                var completion = await _chatClient.CompleteChatAsync(messages, cancellationToken: ct);
 
-            var responseText = completion.Value.Content[0].Text.Trim();
+                var responseText = completion.Value.Content[0].Text.Trim();
 
-            // The model might add punctuation or quotes; clean it up.
-            responseText = responseText
-                .Trim('"', '\'', '.', ' ')
-                .Replace("\n", "")
-                .Replace("\r", "");
+                // The model might add punctuation or quotes; clean it up.
+                responseText = responseText
+                    .Trim('"', '\'', '.', ' ')
+                    .Replace("\n", "")
+                    .Replace("\r", "");
 
-            // If nothing meaningful returned, keep original query
-            if (string.IsNullOrWhiteSpace(responseText))
+                // If nothing meaningful returned, keep original query
+                if (string.IsNullOrWhiteSpace(responseText))
+                    return query;
+
+                return responseText;
+            }
+            catch (TaskCanceledException)
+            {
+                //  Console.WriteLine($"Suggestion canceled for query '{query}' — likely superseded by new input.");
                 return query;
-
-            return responseText;
+            }
         }
         public async Task<string> GetAutofill(string query, CancellationToken ct = default)
         {
             if (string.IsNullOrWhiteSpace(query))
                 return string.Empty;
-
-            string prompt = $@"
+            try
+            {
+                string prompt = $@"
                     You are a Danish language assistant that autofills address spelling errors.
                     Return only the corrected address if needed, otherwise return the same text.
 
@@ -152,30 +160,37 @@ namespace AiDarSearchApi.Services
                     User input: {query}
                     ";
 
-            var messages = new List<ChatMessage>
-            {
+                var messages = new List<ChatMessage>
+                {
                 new SystemChatMessage("You are a helpful assistant that corrects Denmark address spellings."),
                 new UserChatMessage(prompt)
-            };
+                };
 
 
 
-            // Call Azure OpenAI Chat model
-            var completion = await _chatClient.CompleteChatAsync(messages, cancellationToken: ct);
+                // Call Azure OpenAI Chat model
+                var completion = await _chatClient.CompleteChatAsync(messages, cancellationToken: ct);
 
-            var responseText = completion.Value.Content[0].Text.Trim();
+                var responseText = completion.Value.Content[0].Text.Trim();
 
-            // The model might add punctuation or quotes; clean it up.
-            responseText = responseText
-                .Trim('"', '\'', '.', ' ')
-                .Replace("\n", "")
-                .Replace("\r", "");
+                // The model might add punctuation or quotes; clean it up.
+                responseText = responseText
+                    .Trim('"', '\'', '.', ' ')
+                    .Replace("\n", "")
+                    .Replace("\r", "");
 
-            // If nothing meaningful returned, keep original query
-            if (string.IsNullOrWhiteSpace(responseText))
+
+                // If nothing meaningful returned, keep original query
+                if (string.IsNullOrWhiteSpace(responseText))
+                    return query;
+
+                return responseText;
+            }
+            catch (TaskCanceledException)
+            {
+              //  Console.WriteLine($"Autocomplete canceled for query '{query}' — likely superseded by new input.");
                 return query;
-
-            return responseText;
+            }
         }
 
         public async Task<string> GetChatReply(string query, CancellationToken ct = default)

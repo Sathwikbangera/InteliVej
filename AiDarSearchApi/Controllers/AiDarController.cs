@@ -2,6 +2,7 @@
 using AiDarSearchApi.Models;
 using AiDarSearchApi.Services;
 using Microsoft.AspNetCore.Mvc;
+using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 
 namespace AiDarSearchApi.Controllers;
 
@@ -78,29 +79,62 @@ public class AiDarController : ControllerBase
         {
             isPostnr = false;
         }
+        try
+        {
+            var postnr = isPostnr ? req.UserLocation?.Postnr : "1";
 
-        var postnr = isPostnr ? req.UserLocation?.Postnr : "1";
+            Console.WriteLine("===== API triggered word =====" + req.Query + " == " + ct + "==");
+            var darResults = await _dar.AutocompleteAsync(req.Query, postnr, ct);
 
-        Console.WriteLine("===== API triggered word =====" + req.Query + " ==");
-        var darResults = await _dar.AutocompleteAsync(req.Query, postnr, ct);
-        // 3️ Convert to SuggestionDto
-        // var candidates = darResults.Select(x => new SuggestionDto(x)).ToList();
-        var candidates = darResults
-                 .Select(x => x.ToDto())
-                 .Where(x => x != null)
-                 .ToList();
+            //Fall back spell correction
+            if (darResults == null || darResults.Count == 0)
+            {
 
-        Console.WriteLine("===== [3] Candidates (SuggestionDto) =====");
+                var suggestion = await _llm.GetSpellingSuggestionAsync(req.Query, ct);
+                Console.WriteLine($"[AI Fallback] Did you mean: {suggestion}?");
 
-        var correction = await _llm.GetSpellingSuggestionAsync(req.Query, ct);
-        Console.WriteLine($"[AI Fallback] Did you mean: {correction}?");
+                // Try again with corrected query
+                darResults = await _dar.AutocompleteAsync(suggestion, req.UserLocation?.Postnr, ct);
+                var candi = darResults
+                     .Select(x => x.ToDto())
+                     .Where(x => x != null)
+                     .ToList();
 
-        var autofill = await _llm.GetAutofill(req.Query, ct);
-        Console.WriteLine($"[AI Fallback] Auto suggestions {autofill}?");
+                Console.WriteLine("===== [3] Candidates (SuggestionDto) =====");
 
-        // 5. Return top suggestions
-        return Ok(new { suggestions = candidates, debug = new { parse = correction, fill = autofill, totalCandidates = candidates.Count } });
+                var cor = await _llm.GetSpellingSuggestionAsync(req.Query, ct);
+                Console.WriteLine($"[AI Fallback] Did you mean: {cor}?");
 
+                var autof = await _llm.GetAutofill(req.Query, ct);
+                Console.WriteLine($"[AI Fallback] Auto suggestions {autof}?");
+
+                // 5. Return top suggestions
+                return Ok(new { suggestions = candi, debug = new { parse = cor, fill = autof, totalCandidates = candi.Count } });
+
+            }
+            // 3️ Convert to SuggestionDto
+            // var candidates = darResults.Select(x => new SuggestionDto(x)).ToList();
+            var candidates = darResults
+                     .Select(x => x.ToDto())
+                     .Where(x => x != null)
+                     .ToList();
+
+            Console.WriteLine("===== [3] Candidates (SuggestionDto) =====");
+
+            var correction = await _llm.GetSpellingSuggestionAsync(req.Query, ct);
+            Console.WriteLine($"[AI Fallback] Did you mean: {correction}?");
+
+            var autofill = await _llm.GetAutofill(req.Query, ct);
+            Console.WriteLine($"[AI Fallback] Auto suggestions {autofill}?");
+
+            // 5. Return top suggestions
+            return Ok(new { suggestions = candidates, debug = new { parse = correction, fill = autofill, totalCandidates = candidates.Count } });
+        }
+        catch (TaskCanceledException)
+        {
+            //  Console.WriteLine($"Autocomplete canceled for query '{query}' — likely superseded by new input.");
+            return Ok();
+        }
     }
 
     [HttpPost("AskAi")]

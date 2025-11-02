@@ -23,7 +23,7 @@
                 Did you mean: <b>@_correctedQuery</b> ?
             </MudText>
         }
-        <!-- ✅ Show corrected query if available -->
+        <!-- ✅ Show autofill if available -->
         @if (!string.IsNullOrEmpty(_correctedQuery))
         {
             <MudText Typo="Typo.subtitle2" Class="mt-2 text-secondary">
@@ -48,7 +48,8 @@
                          CoerceText="true"
                          Clearable="true"
                          Immediate="true"
-                         DebounceInterval="300" />
+                         DebounceInterval="400" />
+
 
         <!-- ✅ Show results only when selected -->
         @if (!string.IsNullOrEmpty(_selectedSuggestion) && _results != null && _results.Any())
@@ -101,10 +102,17 @@
 
         public int totalCandidates { get; set; }
     }
+    private CancellationTokenSource? _cts;
+
     private async Task<IEnumerable<string>> SearchLocations(string value, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(value))
             return Enumerable.Empty<string>();
+
+        // Cancel the previous request before starting a new one
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        var linkedToken = CancellationTokenSource.CreateLinkedTokenSource(token, _cts.Token).Token;
 
         try
         {
@@ -119,8 +127,12 @@
                 businessContext = true
             };
 
-            var response = await Http.PostAsJsonAsync("http://localhost:5259/api/ai-dar/search", payload, token);
-            var data = await response.Content.ReadFromJsonAsync<AiDarResponse>(cancellationToken: token);
+            var response = await Http.PostAsJsonAsync("http://localhost:5259/api/ai-dar/search", payload, linkedToken);
+
+            response.EnsureSuccessStatusCode(); // Throw if not 200 OK
+
+            var data = await response.Content.ReadFromJsonAsync<AiDarResponse>(cancellationToken: linkedToken);
+
 
             // ✅ Extract display labels
             var suggestions = data?.suggestions?
@@ -129,13 +141,21 @@
                 .Distinct()
                 .ToList() ?? new List<string>();
 
-            // ✅ FIXED: now pulls from debug.parse.correctedQuery
+            // ✅ Update only if not canceled
+            if (!linkedToken.IsCancellationRequested)
+                _results = suggestions;
+
             _correctedQuery = data?.debug?.parse;
             _fill = data?.debug?.fill;
 
             InvokeAsync(StateHasChanged);         // ✅ force UI to re-render
 
             return suggestions;
+        }
+        catch (TaskCanceledException)
+        {
+            // Ignore canceled requests
+            return Enumerable.Empty<string>();
         }
         catch (Exception ex)
         {
@@ -150,6 +170,7 @@
         if (!string.IsNullOrEmpty(value))
         {
             _results = new List<string> { value };
+			Console.WriteLine($"Selected: {value}");
         }
     }
 }

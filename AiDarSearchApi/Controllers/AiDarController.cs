@@ -89,7 +89,7 @@ public class AiDarController : ControllerBase
             //Fall back spell correction
             if (darResults == null || darResults.Count == 0)
             {
-
+                try { 
                 var suggestion = await _llm.GetSpellingSuggestionAsync(req.Query, ct);
                 Console.WriteLine($"[AI Fallback] Did you mean: {suggestion}?");
 
@@ -110,7 +110,12 @@ public class AiDarController : ControllerBase
 
                 // 5. Return top suggestions
                 return Ok(new { suggestions = candi, debug = new { parse = cor, fill = autof, totalCandidates = candi.Count } });
-
+                }
+                catch (TaskCanceledException)
+                {
+                    //  Console.WriteLine($"Autocomplete canceled for query '{query}' — likely superseded by new input.");
+                    return Ok();
+                }
             }
             // 3️ Convert to SuggestionDto
             // var candidates = darResults.Select(x => new SuggestionDto(x)).ToList();

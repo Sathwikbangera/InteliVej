@@ -1,0 +1,23 @@
+﻿@inherits LayoutComponentBase
+@using MudBlazor
+
+<MudLayout>
+    <MudAppBar Color="Color.Primary" Elevation="4">
+        <MudText Typo="Typo.h6" Class="ml-2 text-white">
+            AI Location Search
+        </MudText>
+    </MudAppBar>
+
+    <MudMainContent>
+        <MudContainer Class="mt-8 pa-4">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+<!-- Providers must be outside layout root -->
+<MudThemeProvider />
+<MudCssBaseline />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<MudPopoverProvider />

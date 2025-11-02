@@ -1,0 +1,155 @@
+﻿@page "/"
+@using System.Net.Http.Json
+@inject HttpClient Http
+@using MudBlazor
+
+<PageTitle>AI Location Search</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="mt-6">
+    <MudPaper Class="pa-4" Elevation="2">
+        <MudText Typo="Typo.h5" GutterBottom="true">AI Location Search</MudText>
+
+       @*  <!-- User Location JSON -->
+        <MudTextField @bind-Value="_locationJson"
+                      Label="User Location JSON"
+                      Variant="Variant.Outlined"
+                      Lines="3"
+                      Placeholder='{"postnr": "7000", "by": "Fredericia", "lat": 56.1629, "lon": 10.2039}' />
+ *@
+        <!-- ✅ Show corrected query if available -->
+        @if (!string.IsNullOrEmpty(_correctedQuery))
+        {
+            <MudText Typo="Typo.subtitle2" Class="mt-2 text-secondary">
+                Did you mean: <b>@_correctedQuery</b> ?
+            </MudText>
+        }
+        <!-- ✅ Show corrected query if available -->
+        @if (!string.IsNullOrEmpty(_correctedQuery))
+        {
+            <MudText Typo="Typo.subtitle2" Class="mt-2 text-secondary">
+                Maybe you were trying to find… <b>@_fill</b> ?
+            </MudText>
+        }
+
+        <!-- Search Query -->
+        <MudAutocomplete T="string"
+                         @bind-Value="_selectedSuggestion"
+                         @bind-Value:event="onchange"
+                         Label="Search for Address"
+                         Variant="Variant.Outlined"
+                         Adornment="Adornment.Start"
+                         AdornmentIcon="@Icons.Material.Filled.Search"
+                         AdornmentColor="Color.Primary"
+                         Dense="true"
+                         Class="mt-4"
+                         ResetValueOnEmptyText="false"
+                         SearchFunc="@SearchLocations"
+                         ToStringFunc="@(s => s)"
+                         CoerceText="true"
+                         Clearable="true"
+                         Immediate="true"
+                         DebounceInterval="300" />
+
+        <!-- ✅ Show results only when selected -->
+        @if (!string.IsNullOrEmpty(_selectedSuggestion) && _results != null && _results.Any())
+        {
+            <MudPaper Class="mt-4 pa-4">
+                <MudText Typo="Typo.subtitle2">Results for "@_selectedSuggestion"</MudText>
+                <MudList T="string">
+                    @foreach (var item in _results)
+                    {
+                        <MudListItem>@item</MudListItem>
+                    }
+                </MudList>
+            </MudPaper>
+        }
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private string _locationJson = @"{ ""postnr"": ""7000"", ""by"": ""Fredericia"", ""lat"": 56.1629, ""lon"": 10.2039 }";
+    private string? _selectedSuggestion;
+    private List<string>? _results;
+    private string? _correctedQuery;
+    private string? _fill;
+
+
+    // ✅ Model for correct JSON mapping
+    public class AiDarResponse
+    {
+        public List<Suggestion>? suggestions { get; set; }
+        public DebugInfo? debug { get; set; }
+    }
+
+    public class Suggestion
+    {
+        public string? id { get; set; }
+        public string? displayLabel { get; set; }
+        public string? vejnavn { get; set; }
+        public string? housenr { get; set; }
+        public string? postnr { get; set; }
+        public string? city { get; set; }
+        public double lat { get; set; }
+        public double lon { get; set; }
+    }
+
+    // ✅ FIXED: parse is an object now
+    public class DebugInfo
+    {
+        public string? parse { get; set; }
+        public string? fill { get; set; }
+
+        public int totalCandidates { get; set; }
+    }
+    private async Task<IEnumerable<string>> SearchLocations(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return Enumerable.Empty<string>();
+
+        try
+        {
+            var userLocation = System.Text.Json.JsonSerializer.Deserialize<object>(_locationJson);
+
+            var payload = new
+            {
+                query = value,
+                caretPos = value?.Length ?? 0,
+                userLocation = userLocation,
+                userId = "test-user",
+                businessContext = true
+            };
+
+            var response = await Http.PostAsJsonAsync("http://localhost:5259/api/ai-dar/search", payload, token);
+            var data = await response.Content.ReadFromJsonAsync<AiDarResponse>(cancellationToken: token);
+
+            // ✅ Extract display labels
+            var suggestions = data?.suggestions?
+                .Select(s => s.displayLabel)
+                .Where(x => !string.IsNullOrEmpty(x))
+                .Distinct()
+                .ToList() ?? new List<string>();
+
+            // ✅ FIXED: now pulls from debug.parse.correctedQuery
+            _correctedQuery = data?.debug?.parse;
+            _fill = data?.debug?.fill;
+
+            InvokeAsync(StateHasChanged);         // ✅ force UI to re-render
+
+            return suggestions;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+            return new List<string> { $"Error: {ex.Message}" };
+        }
+    }
+
+    private async Task OnSelectionChanged(string value)
+    {
+        _selectedSuggestion = value;
+        if (!string.IsNullOrEmpty(value))
+        {
+            _results = new List<string> { value };
+        }
+    }
+}

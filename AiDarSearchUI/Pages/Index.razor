@@ -2,6 +2,7 @@
 @using System.Net.Http.Json
 @inject HttpClient Http
 @using MudBlazor
+@using EGU.PartnerPortal.Web.Components.Pages
 
 
 <PageTitle>AI Location Search</PageTitle>
@@ -126,12 +127,12 @@
 
             </MudItem>
                         <!-- Map Section - right -->
-            <MudItem xs="12" md="6">
-                <LocationMap 
-                             Latitude="00"
-                             Longitude="00"
-                             Height="800px" />                    <!-- NOT working :(  -->
-            </MudItem>
+            @* <MudItem xs="12" md="6"> *@
+            @*     <LocationMap  *@
+            @*                  Latitude="@bind-Value=@_selectedResultDetails.lat" *@
+            @*                  Longitude="" *@
+            @*                  Height="800px" /> *@
+            @* </MudItem> *@
 
         }
     </MudPaper>

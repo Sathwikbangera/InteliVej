@@ -1,0 +1,190 @@
+﻿@namespace EGU.PartnerPortal.Web.Components.Pages
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
+
+@if (!IsTemporaryAddress)
+{
+    <div id="@MapId" style="height: @Height; width: 100%; display: block;"></div>
+}
+
+@code {
+    [Parameter]
+    public bool IsTemporaryAddress { get; set; }
+
+    [Parameter]
+    public decimal? Latitude { get; set; }
+
+    [Parameter]
+    public decimal? Longitude { get; set; }
+
+    [Parameter]
+    public string Height { get; set; } = "850px";
+
+    private string MapId { get; } = $"map-{Guid.NewGuid()}";
+
+    private bool isMapInitialized = false;
+    private bool scriptsLoaded = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsTemporaryAddress)
+        {
+            if (isMapInitialized)
+            {
+                await DestroyMap();
+                isMapInitialized = false;
+            }
+            return;
+        }
+
+        if (!isMapInitialized)
+        {
+            if (!scriptsLoaded)
+            {
+                await LoadOpenLayersScripts();
+                scriptsLoaded = true;
+
+                // Wait for scripts to load
+                await Task.Delay(500);
+            }
+
+            await InitializeMap();
+            isMapInitialized = true;
+        }
+        else
+        {
+            await UpdateMap();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (isMapInitialized && !IsTemporaryAddress)
+        {
+            await UpdateMap();
+        }
+    }
+
+    private async Task LoadOpenLayersScripts()
+    {
+        try
+        {
+            // Check if scripts are already loaded
+            var isOlLoaded = await JSRuntime.InvokeAsync<bool>("eval", "typeof ol !== 'undefined'");
+            var isLayerSwitcherLoaded = await JSRuntime.InvokeAsync<bool>("eval", "typeof ol.control.LayerSwitcher !== 'undefined'");
+
+            if (!isOlLoaded)
+            {
+                await JSRuntime.InvokeVoidAsync("eval",
+                    "var link = document.createElement('link');" +
+                    "link.rel = 'stylesheet';" +
+                    "link.href = 'https://cdn.jsdelivr.net/npm/ol@v8.2.0/ol.css';" +
+                    "document.head.appendChild(link);");
+
+                await JSRuntime.InvokeVoidAsync("eval",
+                    "var script = document.createElement('script');" +
+                    "script.src = 'https://cdn.jsdelivr.net/npm/ol@v8.2.0/dist/ol.js';" +
+                    "script.onload = function() { console.log('OpenLayers loaded'); };" +
+                    "document.head.appendChild(script);");
+            }
+
+            if (!isLayerSwitcherLoaded)
+            {
+                await JSRuntime.InvokeVoidAsync("eval",
+                    "var link2 = document.createElement('link');" +
+                    "link2.rel = 'stylesheet';" +
+                    "link2.href = 'https://cdn.jsdelivr.net/npm/ol-layerswitcher@4.1.1/dist/ol-layerswitcher.css';" +
+                    "document.head.appendChild(link2);");
+
+                await JSRuntime.InvokeVoidAsync("eval",
+                    "var script2 = document.createElement('script');" +
+                    "script2.src = 'https://cdn.jsdelivr.net/npm/ol-layerswitcher@4.1.1/dist/ol-layerswitcher.js';" +
+                    "script2.onload = function() { console.log('LayerSwitcher loaded'); };" +
+                    "document.head.appendChild(script2);");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading scripts: {ex.Message}");
+        }
+    }
+
+    private async Task InitializeMap()
+    {
+        try
+        {
+            var lat = (double)(Latitude ?? 56.2639m);
+            var lon = (double)(Longitude ?? 9.5018m);
+
+            // Wait for OpenLayers to be available
+            await WaitForOl();
+
+            await JSRuntime.InvokeVoidAsync("initializeMap", MapId, lat, lon);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error initializing map {MapId}: {ex.Message}");
+        }
+    }
+
+    private async Task UpdateMap()
+    {
+        try
+        {
+            var lat = (double)(Latitude ?? 56.2639m);
+            var lon = (double)(Longitude ?? 9.5018m);
+            await JSRuntime.InvokeVoidAsync("updateMap", MapId, lat, lon);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error updating map {MapId}: {ex.Message}");
+        }
+    }
+
+    private async Task DestroyMap()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("destroyMap", MapId);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error destroying map {MapId}: {ex.Message}");
+        }
+    }
+
+    private async Task WaitForOl()
+    {
+        var maxAttempts = 10;
+        var attempt = 0;
+
+        while (attempt < maxAttempts)
+        {
+            try
+            {
+                var isOlReady = await JSRuntime.InvokeAsync<bool>("eval",
+                    "typeof ol !== 'undefined' && typeof ol.Map !== 'undefined'");
+
+                if (isOlReady) return;
+
+                attempt++;
+                await Task.Delay(100);
+            }
+            catch
+            {
+                attempt++;
+                await Task.Delay(100);
+            }
+        }
+
+        throw new Exception("OpenLayers failed to load within timeout");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (isMapInitialized)
+        {
+            await DestroyMap();
+        }
+    }
+}

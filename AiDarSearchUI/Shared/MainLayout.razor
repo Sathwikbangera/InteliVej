@@ -2,17 +2,26 @@
 @using MudBlazor
 
 <MudLayout>
-    <MudAppBar Color="Color.Primary" Elevation="4">
-        <MudText Typo="Typo.h6" Class="ml-2 text-white">
-            AI Location Search
-        </MudText>
-    </MudAppBar>
+	<MudAppBar Elevation="4" Style="background-color: #0A5757;" Class="appbar-flex">
+		<div class="appbar-left">
+			<img src="img/EG-ZynergyPartners-logo.svg" class="responsive-logo" />
+		</div>
+		<MudSpacer/>
+		<div class="appbar-right d-flex align-center">
+			<MudButton Variant="Variant.Filled" Class="new-button me-3" Style="background-color: #008B8B;">
+				<MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" Class="mr-1" />
+				<span class="pt-1">NEW</span>
+			</MudButton>
 
-    <MudMainContent>
-        <MudContainer Class="mt-8 pa-4">
-            @Body
-        </MudContainer>
-    </MudMainContent>
+			<MudIconButton Icon="@Icons.Material.Filled.AccountCircle" Color="Color.Default" Size="Size.Large" Class="profile-icon" />
+		</div>
+	</MudAppBar>
+
+	<MudMainContent>
+		<MudContainer Class="mt-8 pa-4">
+			@Body
+		</MudContainer>
+	</MudMainContent>
 </MudLayout>
 
 <!-- Providers must be outside layout root -->

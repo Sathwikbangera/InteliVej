@@ -104,9 +104,9 @@ namespace AiDarSearchApi.Services
                     Return only the corrected address if needed, otherwise return the same text.
 
                     Example:
-                    User input: Aarhuss → Aarhus
+                    User input: Aar → Aarhus
                     User input: Koopen → København
-                    User input: Aarhus → Aarhus
+                    User input: balan → balancen
 
                     User input: {query}
                     ";
@@ -153,7 +153,7 @@ namespace AiDarSearchApi.Services
                     Return only the corrected address if needed, otherwise return the same text.
 
                     Example:
-                    User input: a → Aarhus
+                    User input: a → Aarhus,
                     User input: k → København
                     User input: de → denmark
 
@@ -190,6 +190,64 @@ namespace AiDarSearchApi.Services
             {
               //  Console.WriteLine($"Autocomplete canceled for query '{query}' — likely superseded by new input.");
                 return query;
+            }
+        }
+        public async Task<List<string>> GetSuggestions(string query, CancellationToken ct = default)
+        {
+            var suggestions = new List<string>();
+
+            if (string.IsNullOrWhiteSpace(query))
+                return suggestions;
+
+            try
+            {
+                string prompt = $@"
+                    You are a Danish language assistant that provides possible address or place name suggestions based on partial or misspelled input.
+                    Return **up to 5** short, relevant suggestions (only names, no explanations or extra text).
+                    Respond as a plain list separated by commas.
+
+                    Example:
+                    User input: a → Aarhus, Aalborg, Aabenraa, Assens, Augustenborg
+                    User input: ko → København, Korsør, Kolding, Kolind, Korup
+
+                    User input: {query}
+                    ";
+
+                var messages = new List<ChatMessage>
+        {
+            new SystemChatMessage("You are a helpful assistant that suggests Danish addresses or place names."),
+            new UserChatMessage(prompt)
+        };
+
+                var completion = await _chatClient.CompleteChatAsync(messages, cancellationToken: ct);
+
+                var responseText = completion.Value.Content[0].Text.Trim();
+
+                // Clean up and split suggestions
+                responseText = responseText
+                    .Trim('"', '\'', '.', ' ')
+                    .Replace("\n", "")
+                    .Replace("\r", "");
+
+                // Split by comma or line if model returns list format
+                suggestions = responseText
+                    .Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim())
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct()
+                    .Take(5)
+                    .ToList();
+
+                if (!suggestions.Any())
+                    suggestions.Add(query); // fallback
+
+                return suggestions;
+            }
+            catch (TaskCanceledException)
+            {
+                // Console.WriteLine($"Autocomplete canceled for query '{query}' — likely superseded by new input.");
+                suggestions.Add(query);
+                return suggestions;
             }
         }
 

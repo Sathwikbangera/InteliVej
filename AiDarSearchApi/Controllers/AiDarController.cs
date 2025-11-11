@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Runtime.ConstrainedExecution;
+using System.Text.Json;
 using AiDarSearchApi.Models;
 using AiDarSearchApi.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -108,8 +109,11 @@ public class AiDarController : ControllerBase
                 var autof = await _llm.GetAutofill(req.Query, ct);
                 Console.WriteLine($"[AI Fallback] Auto suggestions {autof}?");
 
-                // 5. Return top suggestions
-                return Ok(new { suggestions = candi, debug = new { parse = cor, fill = autof, totalCandidates = candi.Count } });
+                var sugg = await _llm.GetSuggestions(req.Query, ct);
+                Console.WriteLine($"[AI Fallback] Auto suggestions {sugg}?");
+
+                    // 5. Return top suggestions
+                    return Ok(new { suggestions = candi, debug = new { parse = cor, fill = autof, sug = sugg, totalCandidates = candi.Count } });
                 }
                 catch (TaskCanceledException)
                 {
@@ -131,9 +135,10 @@ public class AiDarController : ControllerBase
 
             var autofill = await _llm.GetAutofill(req.Query, ct);
             Console.WriteLine($"[AI Fallback] Auto suggestions {autofill}?");
-
+            var sugges = await _llm.GetSuggestions(req.Query, ct);
+            Console.WriteLine($"[AI Fallback] Auto suggestions: {string.Join(", ", sugges)}");
             // 5. Return top suggestions
-            return Ok(new { suggestions = candidates, debug = new { parse = correction, fill = autofill, totalCandidates = candidates.Count } });
+            return Ok(new { suggestions = candidates, debug = new { parse = correction, fill = autofill, sug = sugges, totalCandidates = candidates.Count } });
         }
         catch (TaskCanceledException)
         {

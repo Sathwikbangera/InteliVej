@@ -9,5 +9,7 @@ public interface ILLMService
     Task<string> GetChatReply(string quer, CancellationToken ct = default);
 
     Task<string> GetAutofill(string quer, CancellationToken ct = default);
+    Task<List<string>> GetSuggestions(string query, CancellationToken ct = default);
+
 
 }

@@ -11,28 +11,35 @@
     <MudPaper Class="pa-4" Elevation="2">
         <MudText Typo="Typo.h5" GutterBottom="true">AI Location Search</MudText>
 
-        <!-- ✅ Suggestion correction section -->
-        @if (!string.IsNullOrEmpty(_correctedQuery) || !string.IsNullOrEmpty(_fill) )
+        <!-- ✅ Show corrected query if available --> 
+      @*   @if (!string.IsNullOrEmpty(_correctedQuery))
         {
-            <MudGrid Class="mt-2 mb-2">
-                @if (!string.IsNullOrEmpty(_correctedQuery))
-                {
-                    <MudItem xs="12" md="6">
-                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">
-                            Did you mean: <b>@_correctedQuery</b> ?
-                        </MudText>
-                    </MudItem>
-                }
-                @if (!string.IsNullOrEmpty(_fill))
-                {
-                    <MudItem xs="12" md="6">
-                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">
-                            Maybe you were trying to find: <b>@_fill</b> ?
-                        </MudText>
-                    </MudItem>
-                }
-            </MudGrid>
+            <MudText Typo="Typo.subtitle2" Class="mt-2 text-secondary"> Did you mean: <b>@_correctedQuery</b> ? </MudText>
+        } *@
+        @if (!string.IsNullOrEmpty(_fill))
+        {
+            <MudItem xs="12" md="6">
+                <MudText Typo="Typo.subtitle2">
+                    Did you mean:  <b>@_fill</b> ?
+                </MudText>
+            </MudItem>
         }
+       @if (_sugges?.Any() == true)
+{
+    <MudItem xs="12" md="12">
+        <MudText Typo="Typo.subtitle2">Suggestions:</MudText>
+                <MudChipSet T="string">
+                    @foreach (var s in _sugges)
+                    {
+                        <MudChip Value="@s" OnClick="@(() => OnSuggestionClicked(s))">@s</MudChip>
+                    }
+                </MudChipSet>
+
+    </MudItem>
+}
+
+
+
 
         <!-- Search Query -->
         <MudAutocomplete T="string"
@@ -84,7 +91,7 @@
                                           Label="House number" />
                         </MudItem>
                         <MudItem xs="12" md="3">
-                            <MudTextField @bind-Value=@_selectedResultDetails.housenr
+                            <MudTextField
                                           id="textField-floor"
                                           T="string"
                                           ShrinkLabel
@@ -92,7 +99,7 @@
                                           Label="Floor" />
                         </MudItem>
                         <MudItem xs="12" md="3">
-                            <MudTextField @bind-Value="@_selectedResultDetails.housenr"
+                            <MudTextField 
                                           id="textField-door"
                                           T="string"
                                           ShrinkLabel
@@ -100,7 +107,7 @@
                                           Label="SideDoor" />
                         </MudItem>
                         <MudItem xs="12" md="12">
-                            <MudTextField @bind-Value=@_selectedResultDetails.postnr
+                            <MudTextField @bind-Value=@_selectedResultDetails.city
                                           id="textField-postalDistrict"
                                           T="string"
                                           ShrinkLabel
@@ -108,7 +115,7 @@
                                           Label="PostalDistrict" />
                         </MudItem>
                         <MudItem xs="12" md="4">
-                            <MudTextField @bind-Value=@_selectedResultDetails.city
+                        <MudTextField @bind-Value=@_selectedResultDetails.postnr
                                           id="textField-zipCode"
                                           T="string"
                                           ShrinkLabel
@@ -142,6 +149,8 @@
     private string? _selectedSuggestion;
     private string? _correctedQuery;
     private string? _fill;
+    private List<string> _sugges = new();
+
     private List<Suggestion>? _allSuggestions;
     private Suggestion? _selectedResultDetails;
     private CancellationTokenSource? _cts;
@@ -170,6 +179,8 @@
     {
         public string? parse { get; set; }
         public string? fill { get; set; }
+        public List<string>? sug { get; set; }
+
         public int totalCandidates { get; set; }
     }
 
@@ -204,6 +215,7 @@
 
             _allSuggestions = data?.suggestions ?? new List<Suggestion>();
             _correctedQuery = data?.debug?.parse;
+            _sugges = data?.debug?.sug ?? new List<string>();
             _fill = data?.debug?.fill;
 
             InvokeAsync(StateHasChanged);
@@ -237,4 +249,9 @@
         _selectedResultDetails = _allSuggestions?.FirstOrDefault(x => x.displayLabel == value);
         Console.WriteLine($"Selected: {value}");
     }
+    private void OnSuggestionClicked(string suggestion)
+    {
+        _selectedSuggestion = suggestion;
+    }
+
 }

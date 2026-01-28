@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace AiDarSearchApi.Services
 {
-    
+
     /// <summary>
     /// AI-powered search service that uses Azure OpenAI to intelligently decide
     /// which MCP tools to call based on user queries
@@ -96,7 +96,7 @@ namespace AiDarSearchApi.Services
                             toolCall.FunctionArguments.ToString());
                         try
                         {
-                            
+
 
                             // Call MCP tool
                             var toolResult = await _mcpClient.CallToolAsync(
@@ -147,11 +147,17 @@ namespace AiDarSearchApi.Services
                 var finalAnswer = responseMessage.Content[0].Text;
                 _logger.LogInformation("Final Answer: {Answer}", finalAnswer);
 
+                // Deduplicate tool executions - keep only the latest result for each unique tool
+                var uniqueToolExecutions = toolExecutions
+                    .GroupBy(t => t.ToolName)
+                    .Select(g => g.Last())
+                    .ToList();
+
                 return new AiSearchResult
                 {
                     Success = true,
                     Answer = finalAnswer,
-                    ToolExecutions = toolExecutions,
+                    ToolExecutions = uniqueToolExecutions,
                     TotalIterations = iteration
                 };
             }
@@ -180,27 +186,33 @@ Available tools:
 - search_dar_locations: Search for Danish addresses/locations (use for address queries)
 - get_spell_suggestion: Gets spelling suggestions for Danish address queries
 - get_spell_correction: gets spelling corrections for Danish address queries
+
 Rules:
 1. Analyze the user's query to understand their intent
 2. Use search_dar_locations for address/location searches in Denmark
-3.1. Use get_spell_suggestion forspelling suggetions
-3.2. Use get_spell_correction for spelling corrections
-3.3 if a query is not correct use get_spell_correction and later get search_dar_locations 
-3.4  if a query is not complete use get_spell_suggestion and later get search_dar_locations 
-4. If the query mentions a postal code, pass it to search_dar_locations
-5. Always provide clear, helpful responses
-6. If no tools match the query, provide a helpful explanation
+3. Use get_spell_suggestion for spelling suggetions and call search_dar_locations with the result
+4. Use get_spell_correction for spelling corrections and call search_dar_locations with the result
+5. if search_dar_locations provides type = vejnavn as result use get_spell_suggestion and later use the resultant value in search_dar_locations 
+6. Always pass result of get_spell_suggestion into search_dar_location 
+7. If no tools match the query, provide a helpful explanation
 
 Priority:
-1. first priority is always to search the query in search_dar_locations
-2. if no relevent data found use get_spell_correction or get_spell_suggestion and later user the resultant value in search_dar_locations
+1. if query length <5 use get_spell_suggestion and pass resultant into search_dar_locations
+2. Always search the query in search_dar_locations
 3. if no relevent data found return only get_spell_suggestion
 
 Examples:
 - "Find Vesterbrogade 10" -> Use search_dar_locations
 - "Show me addresses in Copenhagen"  Use search_dar_locations
+
+Final answer:
+1. My final answer should be structured short simple answer that i can show in UI to end user.
+2. Show  maximum top 10 entries
+3. If no specific addresses or postal codes were found for it ask user to enter postal number
+4. Always answer in ENGLISH language
+
 """;
-           
+
         }
     }
 

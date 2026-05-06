@@ -14,6 +14,8 @@
         private readonly string _mcpServerUrl;
         private readonly ILogger<AIMcpClientService> _logger;
         private int _requestId = 0;
+        private List<McpToolInfo>? _cachedTools;
+        private DateTime _toolsCacheExpiry = DateTime.MinValue;
 
         public AIMcpClientService(HttpClient httpClient, IConfiguration config, ILogger<AIMcpClientService> logger)
         {
@@ -34,6 +36,9 @@
         /// </summary>
         public async Task<List<McpToolInfo>> ListToolsAsync(CancellationToken ct = default)
         {
+            if (_cachedTools != null && DateTime.UtcNow < _toolsCacheExpiry)
+                return _cachedTools;
+
             try
             {
                 var request = new McpRequest
@@ -45,8 +50,9 @@
                 };
 
                 var response = await SendMcpRequestAsync<McpToolsListResult>(request, ct);
-
-                return response?.Tools ?? new List<McpToolInfo>();
+                _cachedTools = response?.Tools ?? new List<McpToolInfo>();
+                _toolsCacheExpiry = DateTime.UtcNow.AddMinutes(5);
+                return _cachedTools;
             }
             catch (Exception ex)
             {

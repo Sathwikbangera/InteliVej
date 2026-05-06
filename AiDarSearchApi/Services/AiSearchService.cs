@@ -3,6 +3,8 @@ using Azure.AI.OpenAI;
 using OpenAI.Chat;
 using System.ClientModel;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace AiDarSearchApi.Services
 {
@@ -42,6 +44,15 @@ namespace AiDarSearchApi.Services
         public async Task<AiSearchResult> HandleQueryAsync(string userQuery, string? postnr = null, CancellationToken ct = default)
         {
             _logger.LogInformation("=== AI Search Query: {Query} ===", userQuery);
+
+            var strategy = ClassifyQuery(userQuery);
+            _logger.LogInformation("Search strategy: {Strategy}", strategy);
+
+            if (strategy == SearchStrategy.DirectSearch)
+                return await SearchDirectAsync(userQuery, postnr, ct);
+
+            if (strategy == SearchStrategy.SpellThenSearch)
+                return await SpellThenSearchAsync(userQuery, postnr, ct);
 
             try
             {
@@ -170,6 +181,84 @@ namespace AiDarSearchApi.Services
                     Answer = $"Error: {ex.Message}",
                     ToolExecutions = new List<ToolExecution>()
                 };
+            }
+        }
+
+        private enum SearchStrategy { AiLoop, DirectSearch, SpellThenSearch }
+
+        private static SearchStrategy ClassifyQuery(string query)
+        {
+            var trimmed = query.Trim();
+            if (Regex.IsMatch(trimmed, @"^\d{4}$"))
+                return SearchStrategy.DirectSearch;
+            if (trimmed.Length >= 5 && trimmed.Any(char.IsDigit))
+                return SearchStrategy.DirectSearch;
+            if (trimmed.Length < 4)
+                return SearchStrategy.SpellThenSearch;
+            return SearchStrategy.AiLoop;
+        }
+
+        private static Dictionary<string, JsonElement> BuildMcpArgs(object obj)
+        {
+            var json = JsonSerializer.Serialize(obj, new JsonSerializerOptions
+            {
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+            });
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.EnumerateObject()
+                .ToDictionary(p => p.Name, p => p.Value.Clone());
+        }
+
+        private async Task<AiSearchResult> SearchDirectAsync(string query, string? postnr, CancellationToken ct)
+        {
+            try
+            {
+                var args = BuildMcpArgs(new { query, postnr, limit = 20 });
+                var result = await _mcpClient.CallToolAsync("search_dar_locations", args, ct);
+                return new AiSearchResult
+                {
+                    Success = true,
+                    Answer = string.Empty,
+                    ToolExecutions = new List<ToolExecution>
+                    {
+                        new ToolExecution { ToolName = "search_dar_locations", Arguments = args, Result = result }
+                    },
+                    TotalIterations = 0
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in direct search");
+                return new AiSearchResult { Success = false, Answer = $"Error: {ex.Message}", ToolExecutions = new List<ToolExecution>() };
+            }
+        }
+
+        private async Task<AiSearchResult> SpellThenSearchAsync(string query, string? postnr, CancellationToken ct)
+        {
+            var executions = new List<ToolExecution>();
+            try
+            {
+                var spellArgs = BuildMcpArgs(new { query });
+                var corrected = await _mcpClient.CallToolAsync("get_spell_suggestions", spellArgs, ct);
+                executions.Add(new ToolExecution { ToolName = "get_spell_suggestion", Arguments = spellArgs, Result = corrected });
+
+                var searchTerm = string.IsNullOrWhiteSpace(corrected) ? query : corrected.Trim('"', '\'', ' ');
+                var searchArgs = BuildMcpArgs(new { query = searchTerm, postnr, limit = 20 });
+                var searchResult = await _mcpClient.CallToolAsync("search_dar_locations", searchArgs, ct);
+                executions.Add(new ToolExecution { ToolName = "search_dar_locations", Arguments = searchArgs, Result = searchResult });
+
+                return new AiSearchResult
+                {
+                    Success = true,
+                    Answer = string.Empty,
+                    ToolExecutions = executions,
+                    TotalIterations = 1
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in spell-then-search");
+                return new AiSearchResult { Success = false, Answer = $"Error: {ex.Message}", ToolExecutions = executions };
             }
         }
 

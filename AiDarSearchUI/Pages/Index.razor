@@ -139,6 +139,15 @@
                 </MudGrid>
             </MudItem>
         }
+        @if (_selectedResultDetails != null && _selectedResultDetails.lon != 0)
+        {
+            <div class="mt-4">
+                <LocationMap Latitude="@((decimal?)_selectedResultDetails.lon)"
+                             Longitude="@((decimal?)_selectedResultDetails.lat)"
+                             Height="350px"
+                             IsTemporaryAddress="false" />
+            </div>
+        }
     </MudPaper>
 </MudContainer>
 

@@ -3,43 +3,52 @@
 @inject HttpClient Http
 @using MudBlazor
 @using EGU.PartnerPortal.Web.Components.Pages
-
+@using System.Text.Json;
 
 <PageTitle>AI Location Search</PageTitle>
+<style>
+    .mud-input-control:hover {
+        cursor: text !important;
+    }
 
+    .mud-input-slot:hover {
+        cursor: text !important;
+    }
+
+    .mud-autocomplete:hover .mud-input-root {
+        cursor: text !important;
+    }
+
+    .mud-autocomplete .mud-input-root input {
+        cursor: text !important;
+    }
+
+</style>
 <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-6">
     <MudPaper Class="pa-4" Elevation="2">
         <MudText Typo="Typo.h5" GutterBottom="true">AI Location Search</MudText>
 
-        <!-- ✅ Show corrected query if available --> 
-      @*   @if (!string.IsNullOrEmpty(_correctedQuery))
-        {
-            <MudText Typo="Typo.subtitle2" Class="mt-2 text-secondary"> Did you mean: <b>@_correctedQuery</b> ? </MudText>
-        } *@
-        @if (!string.IsNullOrEmpty(_fill))
+        @if (!string.IsNullOrEmpty(_correctedQuery))
         {
             <MudItem xs="12" md="6">
                 <MudText Typo="Typo.subtitle2">
-                    Did you mean:  <b>@_fill</b> ?
+                    Did you mean:
+                    <MudChip Value="@_correctedQuery" OnClick="@(() => OnSuggestionClicked(_correctedQuery))">@_correctedQuery</MudChip> 
                 </MudText>
             </MudItem>
         }
-       @if (_sugges?.Any() == true)
-{
-    <MudItem xs="12" md="12">
-        <MudText Typo="Typo.subtitle2">Suggestions:</MudText>
+        @* @if (_sugges?.Any() == true)
+        {
+            <MudItem xs="12" md="12">
+                <MudText Typo="Typo.subtitle2">Suggestions:</MudText>
                 <MudChipSet T="string">
                     @foreach (var s in _sugges)
                     {
                         <MudChip Value="@s" OnClick="@(() => OnSuggestionClicked(s))">@s</MudChip>
                     }
                 </MudChipSet>
-
-    </MudItem>
-}
-
-
-
+            </MudItem>
+        } *@
 
         <!-- Search Query -->
         <MudAutocomplete T="string"
@@ -73,104 +82,283 @@
         {
             <MudItem xs="12" md="6">
                 <MudGrid>
-
-                        <MudItem xs="12" md="12">
-                            <MudTextField @bind-Value=@_selectedResultDetails.vejnavn
-                                          id="textField-installationAddress1"
-                                          T="string"
-                                          ShrinkLabel
-                                          Variant="Variant.Outlined"
-                                          Label="Street Name" />
-                        </MudItem>
-                        <MudItem xs="12" md="3">
-                            <MudTextField @bind-Value=@_selectedResultDetails.housenr
-                                          id="textField-houseNumber"
-                                          T="string"
-                                          ShrinkLabel
-                                          Variant="Variant.Outlined"
-                                          Label="House number" />
-                        </MudItem>
-                        <MudItem xs="12" md="3">
-                            <MudTextField
-                                          id="textField-floor"
-                                          T="string"
-                                          ShrinkLabel
-                                          Variant="Variant.Outlined"
-                                          Label="Floor" />
-                        </MudItem>
-                        <MudItem xs="12" md="3">
-                            <MudTextField 
-                                          id="textField-door"
-                                          T="string"
-                                          ShrinkLabel
-                                          Variant="Variant.Outlined"
-                                          Label="SideDoor" />
-                        </MudItem>
-                        <MudItem xs="12" md="12">
-                            <MudTextField @bind-Value=@_selectedResultDetails.city
-                                          id="textField-postalDistrict"
-                                          T="string"
-                                          ShrinkLabel
-                                          Variant="Variant.Outlined"
-                                          Label="PostalDistrict" />
-                        </MudItem>
-                        <MudItem xs="12" md="4">
+                    <MudItem xs="12" md="12">
+                        <MudTextField @bind-Value=@_selectedResultDetails.vejnavn
+                                      id="textField-installationAddress1"
+                                      T="string"
+                                      ShrinkLabel
+                                      Variant="Variant.Outlined"
+                                      Label="Street Name" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value=@_selectedResultDetails.husnr
+                                      id="textField-houseNumber"
+                                      T="string"
+                                      ShrinkLabel
+                                      Variant="Variant.Outlined"
+                                      Label="House number" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField id="textField-floor"
+                                      T="string"
+                                      ShrinkLabel
+                                      Variant="Variant.Outlined"
+                                      Label="Floor" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField id="textField-door"
+                                      T="string"
+                                      ShrinkLabel
+                                      Variant="Variant.Outlined"
+                                      Label="SideDoor" />
+                    </MudItem>
+                    <MudItem xs="12" md="12">
+                        <MudTextField @bind-Value=@_selectedResultDetails.postnrnavn
+                                      id="textField-postalDistrict"
+                                      T="string"
+                                      ShrinkLabel
+                                      Variant="Variant.Outlined"
+                                      Label="PostalDistrict" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
                         <MudTextField @bind-Value=@_selectedResultDetails.postnr
-                                          id="textField-zipCode"
-                                          T="string"
-                                          ShrinkLabel
-                                          Variant="Variant.Outlined"
-                                          Label="PostalCode" />
-                        </MudItem>
-                        <MudItem xs="12" md="8">
-                            <MudTextField @bind-Value=@_selectedResultDetails.city
-                                          id="textField-city"
-                                          T="string"
-                                          ShrinkLabel
-                                          Variant="Variant.Outlined"
-                                          Label="City" />
-                        </MudItem>
+                                      id="textField-zipCode"
+                                      T="string"
+                                      ShrinkLabel
+                                      Variant="Variant.Outlined"
+                                      Label="PostalCode" />
+                    </MudItem>
+                    <MudItem xs="12" md="8">
+                        <MudTextField @bind-Value=@_selectedResultDetails.postnrnavn
+                                      id="textField-city"
+                                      T="string"
+                                      ShrinkLabel
+                                      Variant="Variant.Outlined"
+                                      Label="City" />
+                    </MudItem>
                 </MudGrid>
-
             </MudItem>
-                        <!-- Map Section - right -->
-            @* <MudItem xs="12" md="6"> *@
-            @*     <LocationMap  *@
-            @*                  Latitude="@bind-Value=@_selectedResultDetails.lat" *@
-            @*                  Longitude="" *@
-            @*                  Height="800px" /> *@
-            @* </MudItem> *@
-
+        }
+        @if (_selectedResultDetails != null && _selectedResultDetails.lon != 0)
+        {
+            <div class="mt-4">
+                <LocationMap Latitude="@((decimal?)_selectedResultDetails.lon)"
+                             Longitude="@((decimal?)_selectedResultDetails.lat)"
+                             Height="350px"
+                             IsTemporaryAddress="false" />
+            </div>
         }
     </MudPaper>
 </MudContainer>
+
+<!-- FLOATING AI CHAT — Right Side -->
+@if (_isLoading)
+{
+    <div Style="position: fixed; right: 10px; top: 120px; z-index: 1000;">
+        <MudPaper Class="pa-3 d-flex flex-column align-center"
+                  Elevation="6"
+                  Style="width:200px; min-height:160px; border-radius:20px; background:linear-gradient(135deg,#667eea 0%,#764ba2 100%); box-shadow:0 8px 32px rgba(102,126,234,0.4);">
+
+            <div class="ai-loader-container">
+                <MudIcon Icon="@Icons.Material.Filled.AutoAwesome" Class="ai-pulse-icon" Style="font-size: 2.5rem; color: #fff;" />
+                <MudText Typo="Typo.body1" Class="ai-action-text" Style="color: #fff; font-weight: 500; text-align: center; font-size: 0.95rem;"><span class="action-1">AI Cooking...</span><span class="action-2">AI Searching...</span><span class="action-3">AI Thinking...</span></MudText>
+
+                <!-- Progress Dots -->
+                <div class="ai-dots">
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                </div>
+            </div>
+        </MudPaper>
+    </div>
+
+    <style>
+        .ai-loader-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            padding: 8px;
+            gap: 12px;
+        }
+
+        .ai-pulse-icon {
+            animation: pulse-glow 2s ease-in-out infinite;
+        }
+
+        @@keyframes pulse-glow {
+            0%, 100% {
+                transform: scale(1);
+                filter: drop-shadow(0 0 8px rgba(255,255,255,0.5));
+            }
+
+            50% {
+                transform: scale(1.08);
+                filter: drop-shadow(0 0 16px rgba(255,255,255,0.8));
+            }
+        }
+
+        .ai-action-text {
+            position: relative;
+            height: 28px;
+            line-height: 28px;
+            width: 100%;
+            overflow: hidden;
+        }
+
+            .ai-action-text span {
+                position: absolute;
+                width: 100%;
+                left: 0;
+                top: 0;
+                opacity: 0;
+                animation: textRotate 9s infinite;
+                white-space: nowrap;
+            }
+
+            .ai-action-text .action-1 {
+                animation-delay: 0s;
+            }
+
+            .ai-action-text .action-2 {
+                animation-delay: 3s;
+            }
+
+            .ai-action-text .action-3 {
+                animation-delay: 6s;
+            }
+
+        @@keyframes textRotate {
+            0%, 30% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+
+            33%, 100% {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+        }
+
+        .ai-dots {
+            display: flex;
+            gap: 6px;
+            margin-top: 8px;
+        }
+
+        .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background-color: #fff;
+            animation: dotBounce 1.4s infinite ease-in-out both;
+        }
+
+            .dot:nth-child(1) {
+                animation-delay: -0.32s;
+            }
+
+            .dot:nth-child(2) {
+                animation-delay: -0.16s;
+            }
+
+        @@keyframes dotBounce {
+            0%, 80%, 100% {
+                transform: scale(0.8);
+                opacity: 0.5;
+            }
+
+            40% {
+                transform: scale(1.2);
+                opacity: 1;
+            }
+        }
+    </style>
+}
+
+        else @if (!string.IsNullOrWhiteSpace(_aiAnswer))
+{
+    <div Style="position: fixed; right: 10px; top: 120px; z-index: 1000;">
+        <MudPaper Class="pa-4 d-flex flex-column"
+                  Elevation="6"
+                  Style="@($"width:350px; min-height:{(_showAnswer ? "420px" : "60px")}; border-radius:22px; background:linear-gradient(135deg,#f5f7fa 60%,#e3eafc 100%); box-shadow:0 8px 32px rgba(60,60,120,0.12); transition: min-height 0.3s ease;")">
+
+            <!-- Header with Toggle Button -->
+            <div class="d-flex ">
+                <MudIconButton Icon="@(_showAnswer ? Icons.Material.Filled.Visibility : Icons.Material.Filled.VisibilityOff)" 
+                               Color="Color.Primary" 
+                               Size="Size.Small"
+                               OnClick="@(() => _showAnswer = !_showAnswer)" />
+            </div>
+
+            <!-- Answer Content (conditionally rendered) -->
+            @if (_showAnswer)
+            {
+                <MudPaper Class="pa-3 mt-2" Elevation="0" Style="background-color:#fff; border-radius:12px;">
+                    <MudText Typo="Typo.body1">
+                        <pre style="white-space: pre-wrap; font-family: inherit; margin: 0;">@_aiAnswer</pre>
+                    </MudText>
+                </MudPaper>
+            }
+
+        </MudPaper>
+    </div>
+}
+        
 
 @code {
     private string? _selectedSuggestion;
     private string? _correctedQuery;
     private string? _fill;
     private List<string> _sugges = new();
+    private string? _aiAnswer;
+    private bool _showAnswer = false; // Add this state variable
 
     private List<Suggestion>? _allSuggestions;
     private Suggestion? _selectedResultDetails;
     private CancellationTokenSource? _cts;
     private bool _isLoading = false;
 
-    // ✅ Response models
-    public class AiDarResponse
+    /// Response from AI-powered search
+    public class AiSearchResult
     {
-        public List<Suggestion>? suggestions { get; set; }
-        public DebugInfo? debug { get; set; }
+        public bool success { get; set; }
+        public string answer { get; set; } = string.Empty;
+        public string query { get; set; } = string.Empty;
+
+        public List<ToolExecution> toolExecutions { get; set; } = new();
+        public int iterations { get; set; }
     }
+
+    /// Record of a tool execution
+
+    public class ToolExecution
+    {
+        public string tool { get; set; } = string.Empty;
+        public Dictionary<string, JsonElement>? arguments { get; set; }
+        public string result { get; set; } = string.Empty;
+        public string? error { get; set; }
+    }
+
+
+
+    public class DarResponseItem
+    {
+        public Suggestion data { get; set; } = default!;
+        public string tekst { get; set; } = string.Empty;
+        public string type { get; set; } = string.Empty;
+    }
+
 
     public class Suggestion
     {
         public string? id { get; set; }
         public string? displayLabel { get; set; }
         public string? vejnavn { get; set; }
-        public string? housenr { get; set; }
+        public string? husnr { get; set; }
         public string? postnr { get; set; }
-        public string? city { get; set; }
+        public string? postnrnavn { get; set; }
         public double lat { get; set; }
         public double lon { get; set; }
     }
@@ -202,21 +390,68 @@
             var payload = new
             {
                 query = value,
-                caretPos = value?.Length ?? 0,
-                userLocation = new { postnr = "7000", by = "Fredericia", lat = 56.1629, lon = 10.2039 },
+                postnr = "2990",
+                // caretPos = value?.Length ?? 0,
+                // userLocation = new { postnr = "7000", by = "Fredericia", lat = 56.1629, lon = 10.2039 },
                 userId = "test-user",
                 businessContext = true
             };
 
-            var response = await Http.PostAsJsonAsync("http://localhost:5259/api/ai-dar/search", payload, linkedToken);
+            var response = await Http.PostAsJsonAsync("http://localhost:5001/api/Search/ai-search", payload, linkedToken);
             response.EnsureSuccessStatusCode();
 
-            var data = await response.Content.ReadFromJsonAsync<AiDarResponse>(cancellationToken: linkedToken);
+            var data = await response.Content.ReadFromJsonAsync<AiSearchResult>(cancellationToken: linkedToken);
 
-            _allSuggestions = data?.suggestions ?? new List<Suggestion>();
-            _correctedQuery = data?.debug?.parse;
-            _sugges = data?.debug?.sug ?? new List<string>();
-            _fill = data?.debug?.fill;
+            var rawResult = data?.toolExecutions
+    .FirstOrDefault(t => t.tool == "search_dar_locations")
+    ?.result as string;
+
+            if (string.IsNullOrWhiteSpace(rawResult))
+            {
+                _allSuggestions = new List<Suggestion>();
+            }
+            var darItems = JsonSerializer.Deserialize<List<DarResponseItem>>(
+    rawResult,
+    new JsonSerializerOptions
+    {
+        PropertyNameCaseInsensitive = true
+    }
+) ?? new List<DarResponseItem>();
+
+            _allSuggestions = darItems
+                .Select(i => new Suggestion
+                {
+                    id = i.data.id,
+                    vejnavn = i.data.vejnavn,
+                    husnr = i.data.husnr,
+                    postnr = i.data.postnr,
+                    postnrnavn = i.data.postnrnavn,
+                    lat = i.data.lat,
+                    lon = i.data.lon,
+                    displayLabel = i.tekst
+
+                })
+                .ToList();
+            var correctionResult = data?.toolExecutions
+               .FirstOrDefault(t => t.tool == "get_spell_suggestion")
+               ?.result as string;
+
+            if (string.IsNullOrWhiteSpace(rawResult))
+            {
+                _correctedQuery = null;
+            }
+			else if ( correctionResult!=value)
+            {
+                _correctedQuery = correctionResult;
+
+            }
+            // result of answer
+
+            // result of get_spell_suggestion
+
+            // result of query
+           // _fill = data?.query ?? string.Empty;
+            _aiAnswer = data?.answer;
 
             InvokeAsync(StateHasChanged);
 
@@ -242,13 +477,15 @@
         }
     }
 
-    // ✅ Called when user selects a suggestion
+    // ✅ Called when user selects a selection
     private void OnSelectionChanged(string value)
     {
         _selectedSuggestion = value;
         _selectedResultDetails = _allSuggestions?.FirstOrDefault(x => x.displayLabel == value);
+        _correctedQuery = null;
         Console.WriteLine($"Selected: {value}");
     }
+    //Suggestion click
     private void OnSuggestionClicked(string suggestion)
     {
         _selectedSuggestion = suggestion;

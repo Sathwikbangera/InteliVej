@@ -4,6 +4,7 @@
 @using MudBlazor
 @using EGU.PartnerPortal.Web.Components.Pages
 
+@using System.Text.Json;
 
 <PageTitle>AI Location Search</PageTitle>
 
@@ -83,7 +84,7 @@
                                           Label="Street Name" />
                         </MudItem>
                         <MudItem xs="12" md="3">
-                            <MudTextField @bind-Value=@_selectedResultDetails.housenr
+                            <MudTextField @bind-Value=@_selectedResultDetails.husnr
                                           id="textField-houseNumber"
                                           T="string"
                                           ShrinkLabel
@@ -107,7 +108,7 @@
                                           Label="SideDoor" />
                         </MudItem>
                         <MudItem xs="12" md="12">
-                            <MudTextField @bind-Value=@_selectedResultDetails.city
+                        <MudTextField @bind-Value=@_selectedResultDetails.postnrnavn
                                           id="textField-postalDistrict"
                                           T="string"
                                           ShrinkLabel
@@ -123,7 +124,7 @@
                                           Label="PostalCode" />
                         </MudItem>
                         <MudItem xs="12" md="8">
-                            <MudTextField @bind-Value=@_selectedResultDetails.city
+                        <MudTextField @bind-Value=@_selectedResultDetails.postnrnavn
                                           id="textField-city"
                                           T="string"
                                           ShrinkLabel
@@ -156,21 +157,48 @@
     private CancellationTokenSource? _cts;
     private bool _isLoading = false;
 
-    // ✅ Response models
+    /// Response from AI-powered search
+    public class AiSearchResult
+    {
+        public bool success { get; set; }
+        public string answer { get; set; } = string.Empty;
+        public string query { get; set; } = string.Empty;
+
+        public List<ToolExecution> toolExecutions { get; set; } = new();
+        public int iterations { get; set; }
+    }
+
+    /// Record of a tool execution
+
+    public class ToolExecution
+    {
+        public string tool { get; set; } = string.Empty;
+        public Dictionary<string, JsonElement>? arguments { get; set; }
+        public string result { get; set; } = string.Empty;
+        public string? error { get; set; }
+    }
+
+
+    // ✅ Response models //OLD
     public class AiDarResponse
     {
         public List<Suggestion>? suggestions { get; set; }
         public DebugInfo? debug { get; set; }
     }
+    public class DarResponseItem
+    {
+        public Suggestion data { get; set; } = default!;
+    }
+
 
     public class Suggestion
     {
         public string? id { get; set; }
         public string? displayLabel { get; set; }
         public string? vejnavn { get; set; }
-        public string? housenr { get; set; }
+        public string? husnr { get; set; }
         public string? postnr { get; set; }
-        public string? city { get; set; }
+        public string? postnrnavn { get; set; }
         public double lat { get; set; }
         public double lon { get; set; }
     }
@@ -202,21 +230,63 @@
             var payload = new
             {
                 query = value,
-                caretPos = value?.Length ?? 0,
-                userLocation = new { postnr = "7000", by = "Fredericia", lat = 56.1629, lon = 10.2039 },
+                postnr="2990",
+                // caretPos = value?.Length ?? 0,
+                // userLocation = new { postnr = "7000", by = "Fredericia", lat = 56.1629, lon = 10.2039 },
                 userId = "test-user",
                 businessContext = true
             };
 
-            var response = await Http.PostAsJsonAsync("http://localhost:5259/api/ai-dar/search", payload, linkedToken);
+            var response = await Http.PostAsJsonAsync("http://localhost:5001/api/Search/ai-search", payload, linkedToken);
             response.EnsureSuccessStatusCode();
 
-            var data = await response.Content.ReadFromJsonAsync<AiDarResponse>(cancellationToken: linkedToken);
+            var data = await response.Content.ReadFromJsonAsync<AiSearchResult>(cancellationToken: linkedToken);
 
-            _allSuggestions = data?.suggestions ?? new List<Suggestion>();
-            _correctedQuery = data?.debug?.parse;
-            _sugges = data?.debug?.sug ?? new List<string>();
-            _fill = data?.debug?.fill;
+            var rawResult = data?.toolExecutions
+    .FirstOrDefault(t => t.tool == "search_dar_locations")
+    ?.result as string;
+
+            if (string.IsNullOrWhiteSpace(rawResult))
+            {
+                _allSuggestions = new List<Suggestion>();
+            }
+            var darItems = JsonSerializer.Deserialize<List<DarResponseItem>>(
+    rawResult,
+    new JsonSerializerOptions
+    {
+        PropertyNameCaseInsensitive = true
+    }
+) ?? new List<DarResponseItem>();
+
+            _allSuggestions = darItems
+                .Select(i => new Suggestion
+                {
+                    id = i.data.id,
+                    vejnavn = i.data.vejnavn,
+                    husnr = i.data.husnr,
+                    postnr = i.data.postnr,
+                    postnrnavn = i.data.postnrnavn,
+                    lat = i.data.lat,
+                    lon = i.data.lon,
+
+                    // ⭐ This is what your UI should display
+                    displayLabel = $"{i.data.vejnavn} ,{i.data.husnr}, {i.data.postnr} ,{i.data.postnrnavn}"
+                })
+                .ToList();
+            var correctionResult = data?.toolExecutions
+               .FirstOrDefault(t => t.tool == "get_spell_suggestion")
+               ?.result as string;
+
+            if (string.IsNullOrWhiteSpace(rawResult))
+            {
+                _correctedQuery = correctionResult;
+            }
+            // result of answer
+
+            // result of get_spell_suggestion
+         
+            // result of query
+            _fill = data?.query ?? string.Empty;
 
             InvokeAsync(StateHasChanged);
 

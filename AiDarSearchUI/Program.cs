@@ -16,7 +16,7 @@ builder.Services.AddSingleton<WeatherForecastService>();
 
 builder.Services.AddHttpClient("", client =>
 {
-    client.BaseAddress = new Uri("https://localhost:5259"); // your AiDarSearchApi URL
+    client.BaseAddress = new Uri("http://localhost:5001"); // your AiDarSearchApi URL
 });
 
 var app = builder.Build();

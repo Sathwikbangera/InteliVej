@@ -50,6 +50,17 @@
             </MudItem>
         } *@
 
+        <!-- Optional Postal Code Filter -->
+        <MudTextField @bind-Value="_postnr"
+                      Label="Postal Code (optional filter)"
+                      Variant="Variant.Outlined"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.FilterList"
+                      AdornmentColor="Color.Secondary"
+                      Class="mt-4"
+                      Placeholder="e.g. 2990"
+                      MaxLength="4" />
+
         <!-- Search Query -->
         <MudAutocomplete T="string"
                          Value="@_selectedSuggestion"
@@ -142,8 +153,8 @@
         @if (_selectedResultDetails != null && _selectedResultDetails.lon != 0)
         {
             <div class="mt-4">
-                <LocationMap Latitude="@((decimal?)_selectedResultDetails.lon)"
-                             Longitude="@((decimal?)_selectedResultDetails.lat)"
+                <LocationMap Latitude="@((decimal?)_selectedResultDetails.lat)"
+                             Longitude="@((decimal?)_selectedResultDetails.lon)"
                              Height="350px"
                              IsTemporaryAddress="false" />
             </div>
@@ -311,6 +322,7 @@
     private string? _selectedSuggestion;
     private string? _correctedQuery;
     private string? _fill;
+    private string _postnr = string.Empty;
     private List<string> _sugges = new();
     private string? _aiAnswer;
     private bool _showAnswer = false; // Add this state variable
@@ -390,14 +402,14 @@
             var payload = new
             {
                 query = value,
-                postnr = "2990",
+                postnr = string.IsNullOrWhiteSpace(_postnr) ? null : _postnr,
                 // caretPos = value?.Length ?? 0,
                 // userLocation = new { postnr = "7000", by = "Fredericia", lat = 56.1629, lon = 10.2039 },
                 userId = "test-user",
                 businessContext = true
             };
 
-            var response = await Http.PostAsJsonAsync("http://localhost:5001/api/Search/ai-search", payload, linkedToken);
+            var response = await Http.PostAsJsonAsync("/api/Search/ai-search", payload, linkedToken);
             response.EnsureSuccessStatusCode();
 
             var data = await response.Content.ReadFromJsonAsync<AiSearchResult>(cancellationToken: linkedToken);

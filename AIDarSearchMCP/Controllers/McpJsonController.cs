@@ -215,13 +215,14 @@ var postnr = arguments.TryGetProperty("postnr", out var p)
         var query = arguments.GetProperty("query").GetString();
 
         var tool = new SearchDarLocationsTool(_config, _httpClient);
-        return await tool.GetSpellingSuggestionsAsync(query!);
+        return await tool.GetSpellingCorrectionsAsync(query!);
     }
-     private async Task<string> CallGetSpellSuggestion(JsonElement arguments)
+
+    private async Task<string> CallGetSpellSuggestion(JsonElement arguments)
     {
         var query = arguments.GetProperty("query").GetString();
 
         var tool = new SearchDarLocationsTool(_config, _httpClient);
-        return await tool.GetSpellingCorrectionsAsync(query!);
+        return await tool.GetSpellingSuggestionsAsync(query!);
     }
 }

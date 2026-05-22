@@ -61,6 +61,7 @@ app.MapControllers();
 // 1. /mcp - Standard MCP streamable-http transport (returns SSE format)
 // 2. /mcp-json - Custom plain JSON endpoint (easier for clients)
 app.MapMcp(pattern: "/mcp");
+app.MapGet("/health", () => new { status = "healthy" });
 
 Console.WriteLine("===========================================");
 Console.WriteLine("MCP Server Started");

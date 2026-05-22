@@ -1,12 +1,12 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
-  "description": "A streamable HTTP MCP server providing weather alerts from weather.gov API and DAR location search functionality",
-  "name": "io.github.saaba/weatherhttpmcp",
+  "description": "A streamable HTTP MCP server providing Danish address search and spelling correction tools for AiDAR",
+  "name": "io.github.saaba/aidarsearchmcp",
   "version": "0.1.0-beta",
   "packages": [
     {
       "registryType": "nuget",
-      "identifier": "WeatherHttpMcp",
+      "identifier": "AIDarSearchMCP",
       "version": "0.1.0-beta",
       "transport": {
         "type": "streamable-http",
@@ -17,7 +17,7 @@
     }
   ],
   "repository": {
-    "url": "https://github.com/<your GitHub username here>/<your repo name>",
+    "url": "https://github.com/Sathwikbangera/DARMCPserver",
     "source": "github"
   }
 }

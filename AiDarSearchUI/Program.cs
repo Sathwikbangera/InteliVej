@@ -1,4 +1,3 @@
-using AiDarSearchUI.Data;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
@@ -12,11 +11,11 @@ builder.Services.AddMudServices();
 // Add services to the container.
 builder.Services.AddRazorPages();
 builder.Services.AddServerSideBlazor();
-builder.Services.AddSingleton<WeatherForecastService>();
 
+var apiBaseUrl = builder.Configuration["ApiBaseUrl"] ?? "http://localhost:5001";
 builder.Services.AddHttpClient("", client =>
 {
-    client.BaseAddress = new Uri("http://localhost:5001"); // your AiDarSearchApi URL
+    client.BaseAddress = new Uri(apiBaseUrl);
 });
 
 var app = builder.Build();

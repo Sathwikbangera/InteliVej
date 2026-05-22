@@ -3,10 +3,12 @@ using Azure.AI.OpenAI;
 using OpenAI.Chat;
 using System.ClientModel;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace AiDarSearchApi.Services
 {
-    
+
     /// <summary>
     /// AI-powered search service that uses Azure OpenAI to intelligently decide
     /// which MCP tools to call based on user queries
@@ -42,6 +44,15 @@ namespace AiDarSearchApi.Services
         public async Task<AiSearchResult> HandleQueryAsync(string userQuery, string? postnr = null, CancellationToken ct = default)
         {
             _logger.LogInformation("=== AI Search Query: {Query} ===", userQuery);
+
+            var strategy = ClassifyQuery(userQuery);
+            _logger.LogInformation("Search strategy: {Strategy}", strategy);
+
+            if (strategy == SearchStrategy.DirectSearch)
+                return await SearchDirectAsync(userQuery, postnr, ct);
+
+            if (strategy == SearchStrategy.SpellThenSearch)
+                return await SpellThenSearchAsync(userQuery, postnr, ct);
 
             try
             {
@@ -96,7 +107,7 @@ namespace AiDarSearchApi.Services
                             toolCall.FunctionArguments.ToString());
                         try
                         {
-                            
+
 
                             // Call MCP tool
                             var toolResult = await _mcpClient.CallToolAsync(
@@ -147,11 +158,17 @@ namespace AiDarSearchApi.Services
                 var finalAnswer = responseMessage.Content[0].Text;
                 _logger.LogInformation("Final Answer: {Answer}", finalAnswer);
 
+                // Deduplicate tool executions - keep only the latest result for each unique tool
+                var uniqueToolExecutions = toolExecutions
+                    .GroupBy(t => t.ToolName)
+                    .Select(g => g.Last())
+                    .ToList();
+
                 return new AiSearchResult
                 {
                     Success = true,
                     Answer = finalAnswer,
-                    ToolExecutions = toolExecutions,
+                    ToolExecutions = uniqueToolExecutions,
                     TotalIterations = iteration
                 };
             }
@@ -167,40 +184,131 @@ namespace AiDarSearchApi.Services
             }
         }
 
+        private enum SearchStrategy { AiLoop, DirectSearch, SpellThenSearch }
+
+        private static SearchStrategy ClassifyQuery(string query)
+        {
+            var trimmed = query.Trim();
+            if (Regex.IsMatch(trimmed, @"^\d{4}$"))
+                return SearchStrategy.DirectSearch;
+            if (trimmed.Length >= 5 && trimmed.Any(char.IsDigit))
+                return SearchStrategy.DirectSearch;
+            if (trimmed.Length < 4)
+                return SearchStrategy.SpellThenSearch;
+            return SearchStrategy.AiLoop;
+        }
+
+        private static Dictionary<string, JsonElement> BuildMcpArgs(object obj)
+        {
+            var json = JsonSerializer.Serialize(obj, new JsonSerializerOptions
+            {
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+            });
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.EnumerateObject()
+                .ToDictionary(p => p.Name, p => p.Value.Clone());
+        }
+
+        private async Task<AiSearchResult> SearchDirectAsync(string query, string? postnr, CancellationToken ct)
+        {
+            try
+            {
+                var args = BuildMcpArgs(new { query, postnr, limit = 20 });
+                var result = await _mcpClient.CallToolAsync("search_dar_locations", args, ct);
+                return new AiSearchResult
+                {
+                    Success = true,
+                    Answer = string.Empty,
+                    ToolExecutions = new List<ToolExecution>
+                    {
+                        new ToolExecution { ToolName = "search_dar_locations", Arguments = args, Result = result }
+                    },
+                    TotalIterations = 0
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in direct search");
+                return new AiSearchResult { Success = false, Answer = $"Error: {ex.Message}", ToolExecutions = new List<ToolExecution>() };
+            }
+        }
+
+        private async Task<AiSearchResult> SpellThenSearchAsync(string query, string? postnr, CancellationToken ct)
+        {
+            var executions = new List<ToolExecution>();
+            try
+            {
+                var spellArgs = BuildMcpArgs(new { query });
+                var corrected = await _mcpClient.CallToolAsync("get_spell_suggestions", spellArgs, ct);
+                executions.Add(new ToolExecution { ToolName = "get_spell_suggestion", Arguments = spellArgs, Result = corrected });
+
+                var searchTerm = string.IsNullOrWhiteSpace(corrected) ? query : corrected.Trim('"', '\'', ' ');
+                var searchArgs = BuildMcpArgs(new { query = searchTerm, postnr, limit = 20 });
+                var searchResult = await _mcpClient.CallToolAsync("search_dar_locations", searchArgs, ct);
+                executions.Add(new ToolExecution { ToolName = "search_dar_locations", Arguments = searchArgs, Result = searchResult });
+
+                return new AiSearchResult
+                {
+                    Success = true,
+                    Answer = string.Empty,
+                    ToolExecutions = executions,
+                    TotalIterations = 1
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in spell-then-search");
+                return new AiSearchResult { Success = false, Answer = $"Error: {ex.Message}", ToolExecutions = executions };
+            }
+        }
+
         private string BuildSystemPrompt(string? postnr)
         {
             var postnrContext = !string.IsNullOrEmpty(postnr)
-                ? $"\nUser's postal code: {postnr}"
+                ? $", postnr=\"{postnr}\""
                 : "";
 
             return $"""
-You are an intelligent assistant that helps users search for locations.
+You are an intelligent assistant that helps users search for Danish addresses and locations.
 
 Available tools:
-- search_dar_locations: Search for Danish addresses/locations (use for address queries)
-- get_spell_suggestion: Gets spelling suggestions for Danish address queries
-- get_spell_correction: gets spelling corrections for Danish address queries
+- search_dar_locations: Autocomplete Danish addresses via the DAR API. Always pass postnr when available.
+- get_spell_suggestion: Returns the most likely correct Danish spelling for a query.
+- get_spell_correction: Returns a corrected spelling for a clearly misspelled Danish query.
+
 Rules:
-1. Analyze the user's query to understand their intent
-2. Use search_dar_locations for address/location searches in Denmark
-3.1. Use get_spell_suggestion forspelling suggetions
-3.2. Use get_spell_correction for spelling corrections
-3.3 if a query is not correct use get_spell_correction and later get search_dar_locations 
-3.4  if a query is not complete use get_spell_suggestion and later get search_dar_locations 
-4. If the query mentions a postal code, pass it to search_dar_locations
-5. Always provide clear, helpful responses
-6. If no tools match the query, provide a helpful explanation
+1. For queries with 5+ characters and no digits, call search_dar_locations directly.
+2. For queries under 5 characters or clearly misspelled, call get_spell_suggestion first, then search_dar_locations with the result.
+3. If search_dar_locations returns only vejnavn (street name) type results with no addresses, call get_spell_suggestion and search again.
+4. Always feed the output of get_spell_suggestion into search_dar_locations — never return suggestions without searching.
+5. If no results are found, ask the user to provide a postal code.
 
-Priority:
-1. first priority is always to search the query in search_dar_locations
-2. if no relevent data found use get_spell_correction or get_spell_suggestion and later user the resultant value in search_dar_locations
-3. if no relevent data found return only get_spell_suggestion
+### Few-shot examples
 
-Examples:
-- "Find Vesterbrogade 10" -> Use search_dar_locations
-- "Show me addresses in Copenhagen"  Use search_dar_locations
+**Example 1 — clear address with house number**
+User: "Vesterbrogade 10"
+→ search_dar_locations(query="Vesterbrogade 10"{postnrContext})
+→ Return the matching addresses with street, number, postal code, and city.
+
+**Example 2 — misspelled city name**
+User: "Koopenhavn"
+→ get_spell_suggestion(query="Koopenhavn") → "København"
+→ search_dar_locations(query="København"{postnrContext})
+→ Return addresses in København.
+
+**Example 3 — short ambiguous query (under 5 characters)**
+User: "Kbn"
+→ get_spell_suggestion(query="Kbn") → "København"
+→ search_dar_locations(query="København"{postnrContext})
+→ Return addresses in København.
+
+Final answer:
+1. Short, structured, suitable for display in a UI.
+2. Show maximum 10 entries.
+3. If no addresses found, ask the user to enter a postal code.
+4. Always answer in ENGLISH.
 """;
-           
+
         }
     }
 

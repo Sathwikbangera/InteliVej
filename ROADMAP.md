@@ -16,19 +16,14 @@
 - [x] **Dead code cleanup** — removed demo pages, unused models, fixed `server.json` package name
 - [x] **Conversation memory (backend)** — `ConversationStore` + `HandleChatAsync` with session history (kept for future use, not wired to UI)
 - [x] **Personal GitHub repo** — code pushed to `github.com/Sathwikbangera/InteliVej` (private)
-
----
-
-## In Progress
-
-- [ ] **Deterministic search pipeline** — replace agentic loop with:
+- [x] **Deterministic search pipeline** — replaced agentic loop with:
   1. `QueryPreprocessor`: AI expands user input into 3–4 search variants
   2. Parallel DAR calls for each variant via `AIMcpClientService`
   3. Aggregate + deduplicate results
   4. `ResultReranker`: score by closeness to original query (starts-with > contains > char-overlap)
-  5. UI: remove chat panel, show "Found X matches" status for 3 seconds
+  5. UI: chat answer panel removed, "Found X matches" status shown for 3 seconds
 
----
+
 
 ## Up Next
 

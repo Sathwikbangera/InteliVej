@@ -44,25 +44,25 @@ There are no automated tests in this repository.
 User types in Index.razor
     → HTTP POST to localhost:5001/api/Search/ai-search
     → SearchController → AiSearchService.HandleQueryAsync()
-        → AIMCPClientService.ListToolsAsync()      (fetches tools from MCP server)
-        → Azure OpenAI chat completion (tools passed as ChatTool definitions)
-        → Loop (max 5 iterations):
-            → AI returns tool_calls → AIMCPClientService.CallToolAsync()
-                → HTTP POST to localhost:5000/mcp-json (JSON-RPC 2.0)
-                → Result injected back into chat messages
-        → AI produces final text answer
-    → Response: { success, answer, toolExecutions[], iterations }
-    → UI parses toolExecutions to extract search_dar_locations results
-    → Spelling suggestions rendered as chips from get_spell_suggestions results
+        → QueryPreprocessor.ExpandQueryAsync()       (Azure OpenAI → 3–4 query variants)
+        → AIMcpClientService.CallToolAsync() × N     (parallel, one per variant)
+            → HTTP POST to localhost:5000/mcp-json (JSON-RPC 2.0)
+            → search_dar_locations → DataForsyningen DAR API
+        → Flatten + deduplicate by address ID (fallback: tekst)
+        → ResultReranker.Rerank()                    (starts-with > contains > char-overlap)
+        → Return top 20 results
+    → Response: { success, answer: "", toolExecutions[], iterations: 0 }
+    → UI parses toolExecutions[0].result (DarResponseItem[] JSON)
+    → Autocomplete dropdown populated; "Found N matches" shown for 3 seconds
 ```
 
 ### Key Architectural Decisions
 
-**MCP as tool bus**: The API does not hard-code tool logic. `AIMCPClientService` dynamically fetches available tools from the MCP server at runtime and converts them into `ChatTool` objects for Azure OpenAI. Adding new tools only requires updating the MCP server.
+**Deterministic pipeline (main path)**: `AiSearchService.HandleQueryAsync` uses `QueryPreprocessor` to generate variants, calls `search_dar_locations` via `AIMcpClientService` in parallel for each variant, deduplicates, and reranks — no agentic loop. The old agentic loop lives in `HandleChatAsync` (wired to `/api/Search/chat`, kept for future use).
 
 **Tool deduplication**: `AiSearchService` deduplicates tool execution results by tool name, keeping only the latest result per tool. This matters when the AI calls the same tool multiple times across iterations.
 
-**Frontend parses tool results, not the AI answer**: `Index.razor` extracts structured address data by finding the `search_dar_locations` entry in `toolExecutions[].result` (raw JSON string), not from the AI's natural-language answer. The AI answer is displayed separately in a collapsible side panel.
+**Frontend parses tool results**: `Index.razor` extracts structured address data by finding the `search_dar_locations` entry in `toolExecutions[].result` (raw JSON string). The `answer` field is always empty in pipeline mode and is not rendered.
 
 **MCP Protocol**: JSON-RPC 2.0 over HTTP POST. The MCP server exposes two endpoints:
 - `/mcp` — SSE format for standard MCP clients (Claude Desktop)
@@ -78,7 +78,7 @@ User types in Index.razor
 
 ### Frontend State Management
 
-`Index.razor` uses component-level private fields for all state. Search is debounced 400ms. `LocationMap.razor` is a standalone OpenLayers 8.2.0 component that is defined but **not yet wired into Index.razor** — it accepts `Latitude`/`Longitude` parameters and defaults to Denmark center (56.2639, 9.5018).
+`Index.razor` uses component-level private fields for all state. Search is debounced 400ms. `LocationMap.razor` is a standalone OpenLayers 8.2.0 component wired into `Index.razor` — it accepts `Latitude`/`Longitude` parameters and defaults to Denmark center (56.2639, 9.5018). It renders only when a result with non-zero coordinates is selected.
 
 ## Configuration
 

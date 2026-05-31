@@ -370,6 +370,7 @@
             if (string.IsNullOrWhiteSpace(rawResult))
             {
                 _allSuggestions = new List<Suggestion>();
+                return Enumerable.Empty<string>();
             }
             var darItems = JsonSerializer.Deserialize<List<DarResponseItem>>(
     rawResult,

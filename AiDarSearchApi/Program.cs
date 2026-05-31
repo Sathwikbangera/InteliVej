@@ -36,7 +36,9 @@ builder.Services.AddSingleton<HttpClient>(_ =>
 
 // Register our services
 builder.Services.AddSingleton<AIMcpClientService>();
+builder.Services.AddSingleton<QueryPreprocessor>();
 builder.Services.AddSingleton<AiSearchService>();
+builder.Services.AddSingleton<ConversationStore>();
 
 // Add logging
 builder.Logging.AddConsole();

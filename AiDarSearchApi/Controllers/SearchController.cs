@@ -9,11 +9,13 @@ namespace AiDarSearchApi.Controllers
     public class SearchController : ControllerBase
     {
         private readonly AiSearchService _aiSearch;
+        private readonly ConversationStore _conversationStore;
         private readonly ILogger<SearchController> _logger;
 
-        public SearchController(AiSearchService aiSearch, ILogger<SearchController> logger)
+        public SearchController(AiSearchService aiSearch, ConversationStore conversationStore, ILogger<SearchController> logger)
         {
             _aiSearch = aiSearch;
+            _conversationStore = conversationStore;
             _logger = logger;
         }
 
@@ -65,33 +67,43 @@ namespace AiDarSearchApi.Controllers
         }
 
         /// <summary>
-        /// Simple chat endpoint for conversational queries
+        /// Conversational chat endpoint with persistent session history
         /// </summary>
         [HttpPost("chat")]
         public async Task<IActionResult> Chat([FromBody] ChatRequest request, CancellationToken ct)
         {
             if (string.IsNullOrWhiteSpace(request.Message))
-            {
                 return BadRequest(new { error = "Message is required" });
-            }
 
-            _logger.LogInformation("Chat request: {Message}", request.Message);
+            var sessionId = request.SessionId ?? ConversationStore.NewSessionId();
+            var history = _conversationStore.GetHistory(sessionId);
+
+            _logger.LogInformation("Chat [{SessionId}] history={Turns} message={Message}",
+                sessionId, history.Count, request.Message);
 
             try
             {
-                var result = await _aiSearch.HandleQueryAsync(request.Message, null, ct);
+                var result = await _aiSearch.HandleChatAsync(request.Message, history, request.Postnr, ct);
+                _conversationStore.SaveHistory(sessionId, result.UpdatedHistory);
 
                 return Ok(new
                 {
-                    success = result.Success,
+                    success = true,
                     reply = result.Answer,
-                    toolsUsed = result.ToolExecutions.Select(te => te.ToolName).Distinct().ToList()
+                    sessionId,
+                    toolExecutions = result.ToolExecutions.Select(te => new
+                    {
+                        tool = te.ToolName,
+                        result = te.Result,
+                        error = te.Error
+                    }),
+                    iterations = result.TotalIterations
                 });
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error in chat");
-                return StatusCode(500, new { error = ex.Message });
+                _logger.LogError(ex, "Error in chat session {SessionId}", sessionId);
+                return StatusCode(500, new { error = ex.Message, sessionId });
             }
         }
 
@@ -120,5 +132,7 @@ namespace AiDarSearchApi.Controllers
     public class ChatRequest
     {
         public string Message { get; set; } = string.Empty;
+        public string? SessionId { get; set; }
+        public string? Postnr { get; set; }
     }
 }

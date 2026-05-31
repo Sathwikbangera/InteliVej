@@ -28,28 +28,6 @@
     <MudPaper Class="pa-4" Elevation="2">
         <MudText Typo="Typo.h5" GutterBottom="true">AI Location Search</MudText>
 
-        @if (!string.IsNullOrEmpty(_correctedQuery))
-        {
-            <MudItem xs="12" md="6">
-                <MudText Typo="Typo.subtitle2">
-                    Did you mean:
-                    <MudChip Value="@_correctedQuery" OnClick="@(() => OnSuggestionClicked(_correctedQuery))">@_correctedQuery</MudChip> 
-                </MudText>
-            </MudItem>
-        }
-        @* @if (_sugges?.Any() == true)
-        {
-            <MudItem xs="12" md="12">
-                <MudText Typo="Typo.subtitle2">Suggestions:</MudText>
-                <MudChipSet T="string">
-                    @foreach (var s in _sugges)
-                    {
-                        <MudChip Value="@s" OnClick="@(() => OnSuggestionClicked(s))">@s</MudChip>
-                    }
-                </MudChipSet>
-            </MudItem>
-        } *@
-
         <!-- Search Query -->
         <MudAutocomplete T="string"
                          Value="@_selectedSuggestion"
@@ -277,31 +255,18 @@
     </style>
 }
 
-        else @if (!string.IsNullOrWhiteSpace(_aiAnswer))
+        else @if (!string.IsNullOrEmpty(_searchStatus))
 {
-    <div Style="position: fixed; right: 10px; top: 120px; z-index: 1000;">
-        <MudPaper Class="pa-4 d-flex flex-column"
+    <div style="position: fixed; right: 10px; top: 120px; z-index: 1000;">
+        <MudPaper Class="pa-3 d-flex flex-column align-center"
                   Elevation="6"
-                  Style="@($"width:350px; min-height:{(_showAnswer ? "420px" : "60px")}; border-radius:22px; background:linear-gradient(135deg,#f5f7fa 60%,#e3eafc 100%); box-shadow:0 8px 32px rgba(60,60,120,0.12); transition: min-height 0.3s ease;")">
-
-            <!-- Header with Toggle Button -->
-            <div class="d-flex ">
-                <MudIconButton Icon="@(_showAnswer ? Icons.Material.Filled.Visibility : Icons.Material.Filled.VisibilityOff)" 
-                               Color="Color.Primary" 
-                               Size="Size.Small"
-                               OnClick="@(() => _showAnswer = !_showAnswer)" />
-            </div>
-
-            <!-- Answer Content (conditionally rendered) -->
-            @if (_showAnswer)
-            {
-                <MudPaper Class="pa-3 mt-2" Elevation="0" Style="background-color:#fff; border-radius:12px;">
-                    <MudText Typo="Typo.body1">
-                        <pre style="white-space: pre-wrap; font-family: inherit; margin: 0;">@_aiAnswer</pre>
-                    </MudText>
-                </MudPaper>
-            }
-
+                  Style="width:200px; border-radius:20px; background:linear-gradient(135deg,#667eea 0%,#764ba2 100%); box-shadow:0 8px 32px rgba(102,126,234,0.4);">
+            <MudIcon Icon="@Icons.Material.Filled.CheckCircle"
+                     Style="font-size: 2rem; color: #fff;" />
+            <MudText Typo="Typo.body1"
+                     Style="color: #fff; font-weight: 500; text-align: center; font-size: 0.95rem; margin-top: 8px;">
+                @_searchStatus
+            </MudText>
         </MudPaper>
     </div>
 }
@@ -309,11 +274,7 @@
 
 @code {
     private string? _selectedSuggestion;
-    private string? _correctedQuery;
-    private string? _fill;
-    private List<string> _sugges = new();
-    private string? _aiAnswer;
-    private bool _showAnswer = false; // Add this state variable
+    private string? _searchStatus;
 
     private List<Suggestion>? _allSuggestions;
     private Suggestion? _selectedResultDetails;
@@ -432,26 +393,10 @@
 
                 })
                 .ToList();
-            var correctionResult = data?.toolExecutions
-               .FirstOrDefault(t => t.tool == "get_spell_suggestion")
-               ?.result as string;
-
-            if (string.IsNullOrWhiteSpace(rawResult))
-            {
-                _correctedQuery = null;
-            }
-			else if ( correctionResult!=value)
-            {
-                _correctedQuery = correctionResult;
-
-            }
-            // result of answer
-
-            // result of get_spell_suggestion
-
-            // result of query
-           // _fill = data?.query ?? string.Empty;
-            _aiAnswer = data?.answer;
+            // Show brief status, auto-hide after 3 seconds
+            var count = _allSuggestions?.Count ?? 0;
+            _searchStatus = count > 0 ? $"Found {count} matches" : "No matches found";
+            _ = Task.Delay(3000).ContinueWith(_ => { _searchStatus = null; InvokeAsync(StateHasChanged); });
 
             InvokeAsync(StateHasChanged);
 
@@ -477,15 +422,12 @@
         }
     }
 
-    // ✅ Called when user selects a selection
     private void OnSelectionChanged(string value)
     {
         _selectedSuggestion = value;
         _selectedResultDetails = _allSuggestions?.FirstOrDefault(x => x.displayLabel == value);
-        _correctedQuery = null;
-        Console.WriteLine($"Selected: {value}");
     }
-    //Suggestion click
+
     private void OnSuggestionClicked(string suggestion)
     {
         _selectedSuggestion = suggestion;
